@@ -17,15 +17,23 @@ interface MenuBarProps {
 const MenuBar: React.FC<MenuBarProps> = ({ openSettings, openCommunityLibrary }) => {
 
   return (
-    <div id="menu-bar">
-      <button className="menu-button" title="Community Library" onClick={openCommunityLibrary}>
-        <AutoStoriesIcon fontSize="inherit" />
+    <div className="w-[50px] h-full bg-zinc-900 flex flex-col items-center relative">
+      <button 
+        className="bg-transparent border-none text-white text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors hover:bg-zinc-700" 
+        title="Community Library" 
+        onClick={openCommunityLibrary}
+      >
+        <AutoStoriesIcon className="w-5 h-5" />
       </button>
 
       {/* Profile Button and Menu */}
-      <div className="profile-section">
-        <button className="menu-button" title="Settings" onClick={openSettings}>
-            <SettingsIcon fontSize="inherit" />
+      <div className="mt-auto w-full flex flex-col items-center pb-2">
+        <button 
+          className="bg-transparent border-none text-white text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors hover:bg-zinc-700" 
+          title="Settings" 
+          onClick={openSettings}
+        >
+          <SettingsIcon className="w-5 h-5" />
         </button>
       </div>
     </div>
