@@ -5,7 +5,7 @@
 #menu-bar {
   width: 50px;
   height: 100%;
-  background-color: colors.$side-bar-bg;
+  background-color: #2b2d30;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -14,7 +14,7 @@
   .menu-button { // Updated class name
     background-color: transparent;
     border: none;
-    color: colors.$text-color;
+    color: #fff;
     font-size: 20px;
     cursor: pointer;
     padding: 0.5rem;
@@ -36,7 +36,7 @@
     }
 
     &:hover {
-      background-color: colors.$hover-gray;
+      background-color: #686868;
     }
   }
 
