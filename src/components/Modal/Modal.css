@@ -1,7 +1,6 @@
 /**
  * Modal styles
  */
-// Modal component styles
 
 /* Modal overlay for Add/Edit Component screens */
 .modal-overlay {
@@ -545,10 +544,8 @@ small {
       border-bottom: 1px solid #444444;
     }
   }
-  // Nested tree view styling is handled by padding in the component jsx
 }
 
-// Specific styles for buttons within .confirm-delete-modal
 .confirm-delete-modal {
   .form-actions {
     button.danger {

@@ -10,7 +10,7 @@ import { TreeNode, FolderType, ComponentType } from "@/types";
 import { useTreeContext } from "@/contexts/TreeContext";
 import TreeView from "./TreeView";
 import FileControls from "./FileControls";
-import "./SideBar.scss";
+import "./SideBar.css";
 
 const Sidebar: React.FC = () => {
   const { 

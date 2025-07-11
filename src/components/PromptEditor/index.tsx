@@ -11,7 +11,7 @@ import { useAppContext } from "../../contexts/AppContext";
 import Section from "./Section";
 import PromptTabs from "./PromptTabs";
 import ActionBar from "./ActionBar";
-import "./PromptEditor.scss";
+import "./PromptEditor.css";
 import { ComponentType as ComponentNodeType, Section as SectionType } from "../../types";
 import { v4 as uuidv4 } from 'uuid'; // Import uuidv4 at the top of the file
 

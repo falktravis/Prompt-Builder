@@ -2,7 +2,7 @@
  * Sidebar styles
  */
 
-// Side bar container
+/* Side bar container */
 #side-bar {
   flex: 0 0 25vw;
   background-color: #2b2d30;
@@ -57,7 +57,7 @@
     scrollbar-color: #dadada rgba(0, 0, 0, 0.1);
   }
   
-  // Tree view styles
+  /* Tree view styles */
   .tree-view {
     user-select: none;
   }
@@ -70,7 +70,7 @@
     cursor: pointer;
   }
   
-  // Individual tree node
+  /* Individual tree node */
   .tree-node {
     padding: 0.15rem 0.5rem;
     border-radius: 4px;
@@ -164,7 +164,7 @@
     }
   }
   
-  // New folder input
+  /* New folder input */
   .new-folder-input-container {
     
     .new-folder-input {
@@ -182,7 +182,7 @@
     }
   }
   
-  // File controls
+  /* File controls */
   .file-controls {
     padding: 0.5rem;
     display: flex;
@@ -240,7 +240,7 @@
   }
 }
 
-// Component icon colors
+/* Component icon colors */
 .context-icon { color: #3498db; }
 .format-icon { color: #2ecc71; }
 .instruction-icon { color: #e67e22; }
@@ -250,6 +250,6 @@
 
 @media (max-width: 1200px) {
   #side-bar {
-    flex: 0 0 35vw; // Adjust width for smaller screens
+    flex: 0 0 35vw; /* Adjust width for smaller screens */
   }
 }

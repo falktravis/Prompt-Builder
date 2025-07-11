@@ -9,9 +9,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  position: relative; // Needed for absolute positioning of profile menu
+  position: relative;
 
-  .menu-button { // Updated class name
+  .menu-button { 
     background-color: transparent;
     border: none;
     color: #fff;
@@ -20,18 +20,18 @@
     padding: 0.5rem;
     margin-top: 0.5rem;
     border-radius: 4px;
-    width: calc(100% - 1rem); // Make button slightly smaller than bar
-    max-width: 36px; // Ensure buttons don't get too wide if bar width changes
-    aspect-ratio: 1 / 1; // Make them square
+    width: calc(100% - 1rem); 
+    max-width: 36px; 
+    aspect-ratio: 1 / 1; 
     display: flex;
     justify-content: center;
     align-items: center;
     transition: background-color 0.2s ease;
-    box-sizing: border-box; // ADD THIS LINE
+    box-sizing: border-box; 
 
     img{
-        width: 20px; // Adjust icon size
-        height: 20px; // Adjust icon size
+        width: 20px; 
+        height: 20px;
         transition: transform 0.2s ease;
     }
 
@@ -41,12 +41,12 @@
   }
 
   .profile-section {
-    position: relative; // Container for the button and menu
-    margin-top: auto; // Pushes the profile button to the bottom
-    width: 100%; // Ensure it takes full width for centering button
+    position: relative; 
+    margin-top: auto; 
+    width: 100%; 
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-bottom: 0.5rem; // Space at the very bottom
+    padding-bottom: 0.5rem;
   }
 }

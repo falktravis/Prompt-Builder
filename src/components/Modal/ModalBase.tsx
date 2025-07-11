@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef } from "react";
-import "./Modal.scss";
+import "./Modal.css";
 
 interface ModalBaseProps {
   isOpen: boolean;

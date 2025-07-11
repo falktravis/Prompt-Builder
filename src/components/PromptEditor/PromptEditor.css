@@ -2,15 +2,13 @@
  * PromptEditor component styles
  */
  
- // Main content area
+ /* Main content area */
  #content {
    flex: 1;
    display: flex;
    flex-direction: column;
    overflow: hidden;
    
-   
-   // Empty state when no prompts are available
    .empty-state {
      display: flex;
      flex-direction: column;
@@ -59,7 +57,7 @@
      }
    }
    
-   // Tabs navigation
+   /* Tabs navigation */
    .prompt-tabs {
      display: flex;
      flex-direction: row;
@@ -253,9 +251,9 @@
      }
    }
    
-   // Main Prompt Title Container
+   /* Main Prompt Title Container */
    .prompt-main-title-container {
-    padding: 0 1.5rem; // Align with sections-container horizontal padding
+    padding: 0 1.5rem;
   
     .prompt-main-title-display {
       font-size: 1.25rem; /* 20px */
@@ -266,10 +264,10 @@
       margin: 0.7rem 0;
       border-radius: 2px; 
       transition: background-color 0.2s ease;
-      display: inline-block; // To prevent full width and allow padding to work as expected
+      display: inline-block; 
   
       &:hover {
-        background-color: rgba(#fff, 0.1); // Subtle hover effect
+        background-color: rgba(#fff, 0.1);
       }
     }
   
@@ -282,14 +280,14 @@
       border-radius: 4px;
       border: 2px solid #fff; 
       outline: none;
-      width: 100%; // Take full width of its container
+      width: 100%; /* Take full width of its container */
       padding: 0.3rem calc(0.5rem - 2px);
       margin: calc(0.7rem - 4px) 0;
       box-sizing: border-box;
     }
   }
    
-   // Sections container
+   /* Sections container */
    .sections-container {
      flex: 1;
      overflow-y: auto;
@@ -319,13 +317,13 @@
      padding-right: 0.5rem;
      padding: 1.5rem;
      padding-top: 0.5rem;
-     position: relative; // Added for insertion indicator positioning
+     position: relative; /* Added for insertion indicator positioning */
 
-     .context { &::before{ background-color: #3498db; } }
-     .format { &::before{ background-color: #2ecc71; } }
-     .instruction { &::before{ background-color: #e67e22; } }
-     .role { &::before{ background-color: #f7e920; } }
-     .style { &::before{ background-color: #9b59b6; } }
+     .context::before { background-color: #3498db; }
+     .format::before { background-color: #2ecc71; }
+     .instruction::before { background-color: #e67e22; }
+     .role::before { background-color: #f7e920; }
+     .style::before { background-color: #9b59b6; }
 
      .section{
       position: relative;
@@ -469,21 +467,21 @@
           font-size: 0.75rem;
 
           span{
-            color: #aaa; // Lighter text color for the indicator
-            border-top: 1px solid rgba(255, 255, 255, 0.1); // Separator line
-            background-color: rgba(255, 255, 255, 0.05); // Subtle background for the indicator bar
+            color: #aaa; /* Lighter text color for the indicator */
+            border-top: 1px solid rgba(255, 255, 255, 0.1); 
+            background-color: rgba(255, 255, 255, 0.05); 
             padding: 0.25rem 0.5rem;
           }
 
           .save-to-library-btn {
             margin-left: 10px;
-            padding: 3px 8px; // Adjusted padding
-            background-color: #08D9D6; // Accent color from old-App.scss
-            color: #1e1e2f; // Dark background color for text, for contrast
+            padding: 3px 8px;
+            background-color: #08D9D6;
+            color: #1e1e2f; /* Dark background color for text, for contrast */
             border: none;
             border-radius: 4px;
             cursor: pointer;
-            font-size: 0.7rem; // Slightly smaller font size
+            font-size: 0.7rem; 
             font-weight: bold;
 
             &:hover {
@@ -494,11 +492,11 @@
       }
      }
      
-     // Insertion indicator for drag and drop
+     /* Insertion indicator for drag and drop */
      .insertion-indicator {
       position: absolute;
-      left: 0.75rem; // To align with section content, considering padding of sections-container
-      width: calc(100% - 1.5rem); // Adjust width considering padding
+      left: 0.75rem; 
+      width: calc(100% - 1.5rem);
       height: 2px;
       background-color: #08D9D6;
       pointer-events: none;
@@ -507,7 +505,7 @@
     }
    }
 
-  // Action bar
+  /* Action bar */
   .action-bar-container {
     display: flex;
     flex-direction: row;
@@ -527,7 +525,7 @@
     }
     
     .copy-btn,
-    .new-section-btn, // Added new-section-btn
+    .new-section-btn, 
     .copy-with-system-btn {
       display: inline-block;
       padding: 0.5rem 1rem;

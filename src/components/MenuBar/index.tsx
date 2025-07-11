@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image'; // Import next/image
-import './MenuBar.scss';
+import './MenuBar.css';
 
 import SettingsIcon from "@mui/icons-material/Settings";
 import AutoStoriesIcon from '@mui/icons-material/AutoStories';
