@@ -5,14 +5,17 @@
 // Side bar container
 #side-bar {
   flex: 0 0 25vw;
-  background-color: colors.$side-bar-bg;
+  background-color: #2b2d30;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
 
   header{
-    @include mixins.flex(row, space-between, center);
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
     padding: 0.5rem 1rem;
     padding-bottom: 0;
     font-size: typography.$font-size-lg;

@@ -11,7 +11,6 @@ import { useTreeContext } from "@/contexts/TreeContext";
 import TreeView from "./TreeView";
 import FileControls from "./FileControls";
 import "./SideBar.scss";
-import MoreVertIcon from '@mui/icons-material/MoreVert';
 
 const Sidebar: React.FC = () => {
   const { 
@@ -101,11 +100,6 @@ const Sidebar: React.FC = () => {
     <div id="side-bar">
       <header>
         <h2>Library</h2>
-        <button
-          className="library-options"
-        >
-          <MoreVertIcon fontSize="inherit"/>
-        </button>
       </header>
       <div className="tree-container">
         <TreeView

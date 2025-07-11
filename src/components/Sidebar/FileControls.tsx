@@ -73,7 +73,7 @@ const FileControls: React.FC = () => {
 
   return (
     <div className="file-controls">
-      <div className="load-save-controls"> { /* Added wrapper */ }
+      <div className="flex justify-between gap-2 px-1"> {/* Tailwind flex container */}
         <input
           type="file"
           ref={fileInputRef}
@@ -81,21 +81,21 @@ const FileControls: React.FC = () => {
           accept=".json"
           style={{ display: "none" }}
         />
-        <button
-          className="file-btn load-btn"
+        <a
+          className="flex-1 inline-block rounded-sm border border-indigo-600 bg-indigo-600 px-12 py-3 text-sm font-medium text-white hover:bg-transparent hover:text-indigo-600 focus:ring-3 focus:outline-hidden text-center py-8"
           onClick={() => fileInputRef.current?.click()}
           title="Load Component Library"
         >
           Load
-        </button>
-        <button
-          className="file-btn save-btn"
+        </a>
+        <a
+          className="flex-1 inline-block rounded-sm border border-indigo-600 bg-indigo-600 px-12 py-3 text-sm font-medium text-white hover:bg-transparent hover:text-indigo-600 focus:ring-3 focus:outline-hidden text-center py-8"
           onClick={handleSave}
           title="Save Component Library"
         >
           Save
-        </button>
-      </div> { /* Closing wrapper */ }
+        </a>
+      </div>
     </div>
   );
 };

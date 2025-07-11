@@ -15,7 +15,8 @@ import ComponentModal from "@/components/Modal/ComponentModal";
 import SettingsModal from "@/components/Modal/SettingsModal";
 import CommunityComponentsModal from "@/components/Modal/CommunityComponentsModal";
 import MenuBar from '@/components/MenuBar'; 
-import "./App.scss";
+import "./App.css";
+import "./globals.css"; // Import global styles
 
 // Inner App component that uses the contexts
 const AppContent: React.FC = () => {

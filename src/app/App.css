@@ -1,0 +1,53 @@
+/**
+ * Main App styles
+ */
+
+main {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  width: 100%;
+  height: 100vh;
+}
+
+.dragging-component {
+  padding: 8px 12px;
+  background-color: rgba(0, 0, 0, 0.8);
+  border-radius: 4px;
+  color: white;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  position: fixed;
+  top: -1000px; 
+  z-index: 9999;
+  pointer-events: none;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.dragging-component-context {
+  border-left: 4px solid;
+}
+
+.dragging-component-instruction {
+  border-left: 4px solid #e67e22;
+}
+
+.dragging-component-role {
+  border-left: 4px solid #f7e920;
+}
+
+.dragging-component-format {
+  border-left: 4px solid #2ecc71;
+}
+
+.dragging-component-style {
+  border-left: 4px solid #9b59b6;
+}
+
+.dragging-component-folder {
+  border-left: 4px solid #95a5a6;
+}
