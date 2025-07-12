@@ -19,7 +19,6 @@
      
      p {
        margin-bottom: 1rem;
-       color: #ccc;
      }     
    }
    
@@ -55,7 +54,6 @@
      /* Firefox */
      scrollbar-width: thin;
      scrollbar-color: #444444 rgba(0, 0, 0, 0.1);
-     background-color: rgba(#2b2d30, 1);
      
      .prompt-tab {
        display: flex;
@@ -85,7 +83,6 @@
        }
        
        &:hover {
-         background-color: rgba(0, 0, 0, 0.3);
        }
 
        &.next-tab{
@@ -120,13 +117,11 @@
          margin-left: 0.5rem;         
        }
        
-       input {
-         width: 100%;
-         padding: 0.25rem;
-         background-color: rgba(0, 0, 0, 0.3);
-         border: 1px solid #444444;
-         border-radius: 3px;
-         color: #fff;
+                input {
+           width: 100%;
+           padding: 0.25rem;
+           border: 1px solid #444444;
+           border-radius: 3px;
          
          &:focus {
            outline: none;
@@ -163,12 +158,10 @@
           align-items: center;
           flex-wrap: nowrap;
           border-radius: 6px;
-          background-color: rgba(0, 0, 0, 0.3);
           cursor: pointer;
           padding: 0.3rem 0.3rem;
           
           &:hover {
-            background-color: rgba(0, 0, 0, 0.4);
           }
 
           svg {
@@ -190,7 +183,6 @@
     .prompt-main-title-display {
       font-size: 1.25rem; /* 20px */
       font-weight: 600;
-      color: #fff;
       cursor: text;
       padding: 0.3rem 0.5rem;
       margin: 0.7rem 0;
@@ -199,14 +191,12 @@
       display: inline-block; 
   
       &:hover {
-        background-color: rgba(#fff, 0.1);
       }
     }
   
     .prompt-main-title-input {
       font-size: 1.25rem; /* 20px */ 
       font-weight: 600;      
-      color: #fff;
       background-color: transparent;
       border: none;
       border-radius: 4px;
@@ -287,7 +277,6 @@
         justify-content: space-between;
         align-items: center;
         flex-wrap: nowrap;
-        color: #ccc;
         font-size: 1.1rem;
         cursor: pointer;
 
@@ -359,7 +348,6 @@
           background: transparent;
           border: none;
           outline: none;
-          color: #fff;
           font-size: 1.25rem;
           line-height: 1.25rem;
           resize: none;
@@ -391,9 +379,7 @@
           font-size: 0.75rem;
 
           span{
-            color: #aaa; /* Lighter text color for the indicator */
             border-top: 1px solid rgba(255, 255, 255, 0.1); 
-            background-color: rgba(255, 255, 255, 0.05); 
             padding: 0.25rem 0.5rem;
           }
 

@@ -19,7 +19,6 @@
 
 /* Modal content container */
 .modal-content {
-  background-color: #333;
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   width: 65vw;
@@ -60,7 +59,6 @@
     margin: 0;
     font-size: 1.25rem;
     font-weight: 600;
-    color: #fff;
   }
 }
 
@@ -81,7 +79,6 @@
 label {
   display: block;
   margin-bottom: 0.15rem;
-  color: #fff;
   font-size: 1.15rem;
   font-weight: 500;
 }
@@ -99,9 +96,7 @@ select {
   padding: 0.75rem;
   font-size: 1rem;
   margin-bottom: 1rem;
-  background-color: #555;
   border: 1px solid #777;
-  color: #fff;
   border-radius: 0.25rem;
 
   &:focus {
@@ -132,7 +127,6 @@ input[type="checkbox"] {
 
 small {
   display: block;
-  color: #ccc;
   font-size: 0.875rem;
   margin-top: 0.25rem;
   margin-bottom: 1rem;
@@ -154,7 +148,6 @@ small {
     display: inline-block;
     padding: 0.5rem 1rem;
     border: none;
-    color: #fff;
     cursor: pointer;
     font-family: inherit;
     font-size: inherit;
@@ -191,12 +184,11 @@ small {
 }
 
 /* Modal close button styling */
-.modal-close {
-  display: inline-block;
-  padding: 0.5rem 1rem;
-  border: none;
-  color: #fff;
-  cursor: pointer;
+  .modal-close {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    border: none;
+    cursor: pointer;
   font-family: inherit;
   font-size: inherit;
   line-height: 1;
@@ -224,10 +216,8 @@ small {
   font-size: 1.5rem;
   font-weight: bold;
   background-color: transparent;
-  color: #ccc;
   
   &:hover {
-    color: #fff;
     background-color: rgba(255, 255, 255, 0.1);
   }
 }
@@ -312,12 +302,11 @@ small {
   }
 }
 
-.reset-btn {
-  display: inline-block;
-  padding: 0.5rem 1rem;
-  border: none;
-  color: #fff;
-  cursor: pointer;
+  .reset-btn {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    border: none;
+    cursor: pointer;
   font-family: inherit;
   font-size: inherit;
   line-height: 1;
@@ -360,19 +349,17 @@ small {
   }
 
   .library-file-item {
-    background-color: #444444;
     border-radius: 4px;
     border: 1px solid #444444;
 
-    .file-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      padding: 0.75rem 1rem;
-      background-color: #444444;
-      border-bottom: 1px solid #444444;
-      border-top-left-radius: 4px;
-      border-top-right-radius: 4px;
+          .file-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid #444444;
+        border-top-left-radius: 4px;
+        border-top-right-radius: 4px;
 
       .file-header-tree-view {
         flex-grow: 1;
@@ -437,7 +424,6 @@ small {
         }
 
         &.importing {
-          background-color: #444444;
           cursor: default;
         }
 
@@ -468,13 +454,11 @@ small {
   .simple-tree-node {
     padding: 0.15rem 0.5rem;
     font-size: 1.05rem;
-    color: #fff;
     border-radius: 4px;
     margin-bottom: 0.2rem;
 
     &.component{
       &:hover {
-        background-color: #686868;
       }
     }
 
@@ -502,8 +486,6 @@ small {
     }
 
     .component-content-details {
-      background-color: #444444;
-      color: #ccc;
       padding: 0.5rem 0.75rem;
       margin: 0.25rem 0;
       border-radius: 2px;
@@ -539,7 +521,6 @@ small {
 
     .simple-tree-node-content {
       &:hover {
-        background-color: #444444;
       }
       border-bottom: 1px solid #444444;
     }

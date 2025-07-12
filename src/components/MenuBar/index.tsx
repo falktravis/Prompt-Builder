@@ -5,7 +5,6 @@
 import React from 'react';
 import { Button } from 'antd';
 import { SettingOutlined, BookOutlined } from '@ant-design/icons';
-import './MenuBar.css';
 
 interface MenuBarProps {
   openSettings: () => void;
@@ -15,11 +14,11 @@ interface MenuBarProps {
 const MenuBar: React.FC<MenuBarProps> = ({ openSettings, openCommunityLibrary }) => {
 
   return (
-    <div className="w-[50px] h-full bg-zinc-900 flex flex-col items-center relative">
+    <div className="w-[50px] h-full flex flex-col items-center relative">
       <Button 
         type="text"
         icon={<BookOutlined />}
-        className="bg-transparent border-none text-white text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors hover:bg-zinc-700" 
+        className="bg-transparent border-none text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors" 
         title="Community Library" 
         onClick={openCommunityLibrary}
       />
@@ -29,7 +28,7 @@ const MenuBar: React.FC<MenuBarProps> = ({ openSettings, openCommunityLibrary })
         <Button 
           type="text"
           icon={<SettingOutlined />}
-          className="bg-transparent border-none text-white text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors hover:bg-zinc-700" 
+          className="bg-transparent border-none text-xl cursor-pointer p-2 mt-2 rounded-md w-9 h-9 flex justify-center items-center transition-colors" 
           title="Settings" 
           onClick={openSettings}
         />
