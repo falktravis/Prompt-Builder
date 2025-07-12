@@ -1,4 +1,3 @@
-// c:\Users\falkt\Documents\Prompt-Builder\src\app\api\components\route.ts
 /**
  * API Route for Component Library (List and Create)
  * Handles fetching all component/folder items and creating new ones.

@@ -1,4 +1,3 @@
-// c:\Users\falkt\Documents\Prompt-Builder\src\app\api\prompts\[id]\route.ts
 /**
  * API Route for Single Prompt (Read, Update, Delete)
  * Handles fetching, updating, and deleting a single prompt by its ID.
@@ -8,9 +7,9 @@ import { db } from '@/lib/db'; // SQLite database instance
 import { Prompt } from '@/types'; // Assuming Prompt type is defined
 
 interface RouteParams {
-    params: {
+    params: Promise<{
         id: string;
-    };
+    }>;
 }
 
 /**
@@ -33,7 +32,7 @@ export async function GET(request: Request, { params }: RouteParams) {
             return NextResponse.json({ error: 'Prompt not found' }, { status: 404 });
         }
     } catch (error) {
-        console.error(`Error fetching prompt ${params.id}:`, error);
+        console.error(`Error fetching prompt:`, error);
         return NextResponse.json({ error: 'Failed to fetch prompt' }, { status: 500 });
     }
 }
@@ -90,7 +89,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     } catch (error) {
         // Access params.id safely for logging, it should be available if the signature is correct
-        console.error(`Error updating prompt ${params?.id || 'unknown'}:`, error);
+        console.error(`Error updating prompt:`, error);
         if (error instanceof SyntaxError) {
             return NextResponse.json({ error: 'Invalid JSON format in request body' }, { status: 400 });
         }
@@ -133,7 +132,7 @@ export async function DELETE(request: Request, { params }: RouteParams) {
             return NextResponse.json({ error: 'Prompt not found or already deleted' }, { status: 404 });
         }
     } catch (error) {
-        console.error(`Error deleting prompt ${params.id}:`, error);
+        console.error(`Error deleting prompt:`, error);
         return NextResponse.json({ error: 'Failed to delete prompt' }, { status: 500 });
     }
 }

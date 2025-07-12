@@ -10,10 +10,6 @@
     "db:init": "node ./scripts/init-db.mjs"
   },
   "dependencies": {
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.0",
-    "@mui/icons-material": "^6.4.3",
-    "@mui/material": "^6.4.2",
     "antd": "^5.26.4",
     "better-sqlite3": "^11.10.0",
     "next": "^15.2.4",
