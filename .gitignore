@@ -44,3 +44,6 @@ next-env.d.ts
 .env.local
 
 data/
+
+test-results/
+playwright-report/

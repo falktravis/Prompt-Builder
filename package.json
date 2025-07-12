@@ -1,5 +1,5 @@
 {
-  "name": "prompt-builder",
+  "name": "prompt-composer",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,7 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "db:init": "node ./scripts/init-db.mjs"
+    "db:init": "node ./scripts/init-db.mjs",
+    "test:setup": "node ./scripts/test-setup.mjs",
+    "test:restore": "node ./scripts/test-restore.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:debug": "playwright test --debug",
+    "test:e2e:fresh": "npm run test:setup && playwright test",
+    "test:e2e:clean": "npm run test:setup && playwright test && npm run test:restore"
   },
   "dependencies": {
     "antd": "^5.26.4",
@@ -23,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.54.1",
     "@tailwindcss/postcss": "^4.1.11",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20",

@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 
+// Database configuration
 const dbDirectory = path.resolve(process.cwd(), 'data');
 const dbPath = path.join(dbDirectory, 'prompt_builder.db');
 
@@ -20,8 +21,7 @@ let dbInstance: Database.Database;
 
 try {
   dbInstance = new Database(dbPath);
-  // Optional: Enable WAL mode for better concurrency
-  dbInstance.pragma('journal_mode = WAL');
+  console.log("SQLite database connected successfully");
 } catch (error) {
   console.error("Failed to connect to SQLite database:", error);
   // Handle error appropriately, perhaps by exiting or using a fallback
