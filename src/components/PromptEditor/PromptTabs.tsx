@@ -6,11 +6,10 @@
  */
 
 import React from "react";
+import { Button } from "antd";
+import { PlusOutlined, CloseOutlined, CopyOutlined } from "@ant-design/icons";
 import { Prompt } from "@/types";
 import { usePromptContext } from "@/contexts/PromptContext";
-import AddIcon from '@mui/icons-material/Add';
-import CloseIcon from '@mui/icons-material/Close';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'; // Add this line
 
 interface PromptTabsProps {
   prompts: Prompt[];
@@ -36,9 +35,13 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
   const { addPrompt, deletePrompt, duplicatePrompt } = usePromptContext(); // Add duplicatePrompt
 
   // Handle adding a new prompt
-  const handleAddPrompt = () => {
-    const newPrompt = addPrompt();
-    setActivePromptId(newPrompt.id); // newPrompt.id is string
+  const handleAddPrompt = async () => {
+    try {
+      const newPrompt = await addPrompt(); // Handle the Promise
+      setActivePromptId(newPrompt.id); // newPrompt.id is string
+    } catch (error) {
+      console.error("Failed to add prompt:", error);
+    }
   };
 
   // Handle deleting a prompt
@@ -53,15 +56,19 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
   };
 
   // Handle duplicating the current prompt
-  const handleDuplicatePrompt = () => {
+  const handleDuplicatePrompt = async () => {
     if (activePromptId === null) {
       // This case should ideally be prevented by disabling the button if no prompt is active,
       // but as a fallback, an alert can be shown or it can simply do nothing.
       alert("No active prompt to duplicate."); 
       return;
     }
-    // The duplicatePrompt function in the context now handles setting the new prompt as active.
-    duplicatePrompt(activePromptId); // activePromptId is string | null, duplicatePrompt expects string
+    try {
+      // The duplicatePrompt function in the context now handles setting the new prompt as active.
+      await duplicatePrompt(activePromptId); // activePromptId is string | null, duplicatePrompt expects string
+    } catch (error) {
+      console.error("Failed to duplicate prompt:", error);
+    }
   };
 
   // Handle key presses in prompt name edit input
@@ -106,13 +113,14 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
               <>
                 <span className="prompt-name">{prompt.name}</span>
                 <div className="tab-actions">
-                  <button
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<CloseOutlined />}
                     className="action-btn delete-btn"
                     onClick={(e) => handleDeletePrompt(prompt.id, e)}
                     title="Delete Prompt"
-                  >
-                    <CloseIcon fontSize="small" />
-                  </button>
+                  />
                 </div>
               </>
             )}
@@ -121,20 +129,22 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
       })}
       
       <div className="prompt-tab-actions">
-        <div 
+        <Button
+          type="text"
+          size="small"
+          icon={<PlusOutlined />}
           className="add-prompt-tab" 
           onClick={handleAddPrompt} 
-          title="Add New Prompt" // Added title
-        >
-          <AddIcon />
-        </div>
-        <div 
-          className="duplicate-prompt-tab" // New class for styling
+          title="Add New Prompt"
+        />
+        <Button
+          type="text"
+          size="small"
+          icon={<CopyOutlined />}
+          className="duplicate-prompt-tab"
           onClick={handleDuplicatePrompt}
-          title="Duplicate Current Prompt" // Added title
-        >
-          <ContentCopyIcon />
-        </div>
+          title="Duplicate Current Prompt"
+        />
       </div>
     </div>
   );

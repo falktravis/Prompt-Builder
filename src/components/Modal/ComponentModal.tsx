@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect } from "react";
+import { Button } from "antd";
 import ModalBase from "./ModalBase";
 import { useTreeContext } from "../../contexts/TreeContext";
 
@@ -119,10 +120,10 @@ const ComponentModal: React.FC = () => {
         </div>
 
         <div className="form-actions">
-          <button type="button" onClick={() => setComponentModalOpen(false)}>Cancel</button>
-          <button type="submit" className="primary">
+          <Button type="default" onClick={() => setComponentModalOpen(false)}>Cancel</Button>
+          <Button type="primary" htmlType="submit">
             {componentBeingEdited ? "Confirm" : "Create"}
-          </button>
+          </Button>
         </div>
       </form>
     </ModalBase>

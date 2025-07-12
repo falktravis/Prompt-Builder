@@ -6,12 +6,15 @@
  */
 
 import React, { useState } from "react";
+import { Button } from "antd";
+import { 
+  FolderOutlined, 
+  FolderOpenOutlined, 
+  DeleteOutlined, 
+  FolderAddOutlined, 
+  FileAddOutlined 
+} from "@ant-design/icons";
 import { FolderType, TreeNode, ComponentType } from "@/types";
-import FolderIcon from '@mui/icons-material/Folder';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import DeleteIcon from '@mui/icons-material/Delete';
-import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
-import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import ComponentIcon from "./ComponentIcon"; // Assuming this path is correct
 
 // Constants
@@ -182,7 +185,7 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
         <div className="node-content">
           {isFolder ? (
             <div className="node-icon">
-              {isExpanded ? <FolderOpenIcon /> : <FolderIcon />}
+              {isExpanded ? <FolderOpenOutlined /> : <FolderOutlined />}
             </div>
           ) : (
             <div className="node-icon">
@@ -194,46 +197,50 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
           {/* Folder actions */}
           {isFolder && (
             <div className="node-actions">
-              <button
+              <Button
+                type="text"
+                size="small"
+                icon={<FolderAddOutlined />}
                 className="action-btn add-folder-btn"
                 onClick={(e) => {
                   e.stopPropagation();
                   startAddFolder(node.id);
                 }}
                 title="Add Folder"
-              >
-                <CreateNewFolderIcon sx={{fontSize: 16}} />
-              </button>
-              <button
+              />
+              <Button
+                type="text"
+                size="small"
+                icon={<FileAddOutlined />}
                 className="action-btn add-component-btn"
                 onClick={(e) => {
                   e.stopPropagation();
                   openAddComponentModal(node.id);
                 }}
                 title="Add Component"
-              >
-                <NoteAddIcon sx={{fontSize: 16}} />
-              </button>
-              <button
+              />
+              <Button
+                type="text"
+                size="small"
+                icon={<DeleteOutlined />}
                 className="action-btn delete-btn"
                 onClick={confirmDelete}
                 title="Delete Folder"
-              >
-                <DeleteIcon sx={{fontSize: 16}} />
-              </button>
+              />
             </div>
           )}
           
           {/* Component actions */}
           {!isFolder && (
             <div className="node-actions">
-              <button
+              <Button
+                type="text"
+                size="small"
+                icon={<DeleteOutlined />}
                 className="action-btn delete-btn"
                 onClick={confirmDelete}
                 title="Delete Component"
-              >
-                <DeleteIcon sx={{fontSize: 16}} />
-              </button>
+              />
             </div>
           )}
         </div>

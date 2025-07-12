@@ -6,8 +6,8 @@
  * Can be configured to show all component content by default or disable content toggling.
  */
 import React, { useState, useEffect } from 'react';
+import { FolderOutlined } from '@ant-design/icons';
 import { TreeNode, ComponentType } from '../../types';
-import FolderIcon from '@mui/icons-material/Folder';
 import ComponentIcon from '../Sidebar/TreeView/ComponentIcon';
 
 interface SimpleTreeViewProps {
@@ -77,7 +77,7 @@ const SimpleTreeView: React.FC<SimpleTreeViewProps> = ({ nodes, level = 0, expan
           >
             <span className="simple-tree-node-icon">
               {node.type === 'folder' ? (
-                <FolderIcon />
+                <FolderOutlined />
               ) : (
                 <ComponentIcon componentType={(node as ComponentType).componentType} />
               )}

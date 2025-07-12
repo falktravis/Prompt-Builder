@@ -105,7 +105,7 @@ select {
   border-radius: 0.25rem;
 
   &:focus {
-    border-color: #08D9D6;
+    border-color: #1890ff;
     outline: none;
   }
 }
@@ -178,14 +178,14 @@ small {
   
   .primary {
     background-color: transparent;
-    border: 1px solid #08D9D6;
+    border: 1px solid #1890ff;
     border-radius: 0.25rem;
-    color: #08D9D6;
+    color: #1890ff;
     font-size: 1rem;
     cursor: pointer;
     
     &:hover {
-      background-color: rgba(#08D9D6, 0.1);
+      background-color: rgba(#1890ff, 0.1);
     }
   }
 }
@@ -247,7 +247,7 @@ small {
 
   h4 {
     margin-bottom: 0.15rem;
-    color: #08D9D6;
+    color: #1890ff;
     font-size: 1.5rem;
     margin-top: 0.25rem;
   }
@@ -428,12 +428,12 @@ small {
         
         padding: 0.4rem 0.8rem;
         font-size: 0.9rem;
-        background-color: #08D9D6;
+        background-color: #1890ff;
         border: none;
         border-radius: 2px;
 
         &:hover {
-          background-color: #08D9D6;
+          background-color: #40a9ff;
         }
 
         &.importing {
@@ -550,7 +550,7 @@ small {
   .form-actions {
     button.danger {
       &:hover {
-        background-color: #08D9D6;
+        background-color: #1890ff;
       }
     }
   }

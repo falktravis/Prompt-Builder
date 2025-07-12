@@ -6,10 +6,9 @@
  */
 
 import React, { useState, useEffect } from "react";
+import { Button, Switch, Typography } from "antd";
 import ModalBase from "./ModalBase";
 import { useAppContext } from "../../contexts/AppContext";
-import Switch from "@mui/material/Switch";
-import { Typography } from "antd";
 
 const SettingsModal: React.FC = () => {
   const { 
@@ -65,8 +64,7 @@ const SettingsModal: React.FC = () => {
             <Typography.Text>Markdown Component Prompting System</Typography.Text>
             <Switch
               checked={formData.markdownPromptingEnabled}
-              onChange={(e) => setFormData({ ...formData, markdownPromptingEnabled: e.target.checked })}
-              color="primary"
+              onChange={(checked) => setFormData({ ...formData, markdownPromptingEnabled: checked })}
             />
           </label>
         </div>
@@ -74,7 +72,7 @@ const SettingsModal: React.FC = () => {
         <div className="form-group">
           <div className="system-prompt-header">
             <label htmlFor="systemPrompt">System Prompt:</label>
-            <button className="reset-default-btn" type="button" onClick={handleResetSystemPrompt}>Reset to Default</button>
+            <Button type="text" size="small" onClick={handleResetSystemPrompt}>Reset to Default</Button>
           </div>
           <textarea
             id="systemPrompt"
@@ -87,8 +85,8 @@ const SettingsModal: React.FC = () => {
         </div>
 
         <div className="form-actions">
-          <button type="button" onClick={() => setSettingsModalOpen(false)}>Cancel</button>
-          <button type="submit" className="primary">Save Changes</button>
+          <Button type="default" onClick={() => setSettingsModalOpen(false)}>Cancel</Button>
+          <Button type="primary" htmlType="submit">Save Changes</Button>
         </div>
       </form>
     </ModalBase>

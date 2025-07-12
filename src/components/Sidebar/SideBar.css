@@ -86,8 +86,8 @@
     }
     
     &.hover {
-      background-color: rgba(#08D9D6, 0.1);
-      border: 1px dashed #08D9D6;
+      background-color: rgba(#1890ff, 0.1);
+      border: 1px dashed #1890ff;
     }
     
     .node-content {
@@ -177,7 +177,7 @@
       
       &:focus {
         outline: none;
-        border-color: #08D9D6;
+        border-color: #1890ff;
       }
     }
   }

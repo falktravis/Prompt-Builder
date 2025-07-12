@@ -6,10 +6,9 @@
  */
 
 import React from "react";
+import { Button, Typography } from "antd";
+import { CopyOutlined, PlusOutlined } from "@ant-design/icons";
 import { usePromptContext } from "@/contexts/PromptContext";
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import AddIcon from '@mui/icons-material/Add';
-import { Typography } from "antd";
 
 interface ActionBarProps {
   activePromptId: string | null; // Changed from number
@@ -48,23 +47,23 @@ const ActionBar: React.FC<ActionBarProps> = ({
   return (
     <div className="action-bar-container"> {/* Added a container div */}
       <div className="action-bar-buttons"> {/* Group buttons for styling if needed */}
-        <button
-          className="copy-btn"
+        <Button
+          type="default"
+          icon={<CopyOutlined />}
           onClick={copyPrompt}
           title="Copy Prompt"
         >
-          <ContentCopyIcon />
           <Typography.Text>Copy Prompt</Typography.Text>
-        </button>
+        </Button>
 
-        <button
-          className="new-section-btn"
+        <Button
+          type="default"
+          icon={<PlusOutlined />}
           onClick={handleAddNewSection}
           title="Add New Section"
         >
-          <AddIcon />
           <Typography.Text>New Section</Typography.Text>
-        </button>
+        </Button>
       </div>
     </div>
   );

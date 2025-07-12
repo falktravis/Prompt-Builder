@@ -6,11 +6,10 @@
  */
 
 import React, { useState, useRef, useEffect } from "react";
+import { Button } from "antd";
+import { DownOutlined, UpOutlined, CloseOutlined } from "@ant-design/icons";
 import { Section } from "@/types";
 import { usePromptContext } from "@/contexts/PromptContext";
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import CloseIcon from '@mui/icons-material/Close';
 
 interface SectionHeaderProps {
   section: Section;
@@ -158,7 +157,7 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
     >
       <div className="section-info" ref={headerInfoRef}>
         <div className="section-toggle">
-          {section.open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+          {section.open ? <UpOutlined /> : <DownOutlined />}
         </div>
         {isEditing ? (
           <div className="section-edit" ref={editZoneRef} onClick={(e) => e.stopPropagation()}>
@@ -192,9 +191,14 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
 
       {!isEditing && (
         <div className="section-actions" onClick={(e) => e.stopPropagation()}>
-          <button className="action-btn delete-btn" onClick={onDelete} title="Delete Section">
-            <CloseIcon fontSize="small" />
-          </button>
+          <Button 
+            type="text" 
+            size="small" 
+            icon={<CloseOutlined />}
+            className="action-btn delete-btn" 
+            onClick={onDelete} 
+            title="Delete Section"
+          />
         </div>
       )}
     </div>

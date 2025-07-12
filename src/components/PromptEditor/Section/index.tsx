@@ -6,13 +6,13 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
+import { Button, Typography } from "antd";
 import { Section as SectionType, ComponentType } from "@/types";
 import { usePromptContext } from "@/contexts/PromptContext";
 import { useTreeContext } from "@/contexts/TreeContext";
 import SectionHeader from "./SectionHeader";
 import useAutosizeTextArea from "@/hooks/useAutosizeTextArea";
 import { usePrompts } from "@/hooks/usePrompts"; // Added
-import { Typography } from "antd";
 
 interface SectionProps {
   section: SectionType;
@@ -159,12 +159,13 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
             <div className="linked-component-indicator">
               <Typography.Text type="secondary">Linked to component</Typography.Text>
               {section.dirty && (
-                <button 
-                  className="save-to-library-btn"
+                <Button 
+                  size="small"
+                  type="primary"
                   onClick={() => saveSectionToComponentLibrary(promptId, section.id)}
                 >
                   Save to Library
-                </button>
+                </Button>
               )}
             </div>
           )}

@@ -6,6 +6,7 @@
  */
 
 import React, { useState, DragEvent, useRef, useEffect } from "react";
+import { Button, Typography } from "antd";
 import { usePromptContext } from "../../contexts/PromptContext";
 import { useAppContext } from "../../contexts/AppContext";
 import Section from "./Section";
@@ -14,7 +15,6 @@ import ActionBar from "./ActionBar";
 import "./PromptEditor.css";
 import { ComponentType as ComponentNodeType, Section as SectionType } from "../../types";
 import { v4 as uuidv4 } from 'uuid'; // Import uuidv4 at the top of the file
-import { Typography } from "antd";
 
 const PromptEditor: React.FC = () => {
   const { 
@@ -181,7 +181,7 @@ const PromptEditor: React.FC = () => {
       <div id="content">
         <div className="empty-state">
           <Typography.Paragraph>No prompts available. Create a new prompt to get started.</Typography.Paragraph>
-          <button onClick={() => addPrompt()}>Create Prompt</button>
+          <Button type="primary" onClick={() => addPrompt()}>Create Prompt</Button>
         </div>
       </div>
     );

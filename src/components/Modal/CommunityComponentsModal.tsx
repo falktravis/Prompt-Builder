@@ -7,6 +7,8 @@
  * Component content expands inline within the header tree view.
  */
 import React, { useState, useEffect, useCallback } from 'react';
+import { Button, Typography } from 'antd';
+import { CheckCircleOutlined, HourglassOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import ModalBase from './ModalBase';
 import SimpleTreeView from './SimpleTreeView';
 import { useAppContext } from '@/contexts/AppContext';
@@ -14,10 +16,6 @@ import { useTreeContext } from '@/contexts/TreeContext';
 import { FolderType, ComponentType } from '@/types'; // Removed TreeNode
 import { mergeTreeData } from '@/utils/treeUtils';
 import { v4 as uuidv4 } from 'uuid'; // Added for generating string IDs
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import { Typography } from "antd";
 
 // Define getResourceURL for Next.js environment
 const getResourceURL = (path: string) => `/${path}`;
@@ -232,19 +230,24 @@ const CommunityComponentsModal: React.FC = () => {
                 {!file.isLoading && !file.error && !file.content && <Typography.Text type="secondary">Empty or unavailable.</Typography.Text>}
               </div>
               <div className="file-actions">
-                <button 
+                <Button 
                   className={`import-button ${file.importStatus}`}
                   onClick={(e) => { 
                     e.stopPropagation(); // Prevent header click when button is clicked
                     handleImport(file.name); 
                   }}
                   disabled={file.importStatus === 'importing' || file.importStatus === 'imported'}
+                  icon={
+                    file.importStatus === 'importing' ? <HourglassOutlined /> :
+                    file.importStatus === 'imported' ? <CheckCircleOutlined /> :
+                    file.importStatus === 'error' ? <ExclamationCircleOutlined /> : undefined
+                  }
                 >
                   {file.importStatus === 'idle' && 'Import'}
-                  {file.importStatus === 'importing' && <><HourglassEmptyIcon fontSize="small"/> Importing...</>}
-                  {file.importStatus === 'imported' && <><CheckCircleIcon fontSize="small"/> Imported</>}
-                  {file.importStatus === 'error' && <><ErrorOutlineIcon fontSize="small"/> Error</>}
-                </button>
+                  {file.importStatus === 'importing' && 'Importing...'}
+                  {file.importStatus === 'imported' && 'Imported'}
+                  {file.importStatus === 'error' && 'Error'}
+                </Button>
               </div>
             </div>
           </div>

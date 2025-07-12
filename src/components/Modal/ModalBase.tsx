@@ -6,8 +6,9 @@
  */
 
 import React, { useEffect, useRef } from "react";
+import { Button, Typography } from "antd";
+import { CloseOutlined } from "@ant-design/icons";
 import "./Modal.css";
-import { Typography } from "antd";
 
 interface ModalBaseProps {
   isOpen: boolean;
@@ -61,9 +62,13 @@ const ModalBase: React.FC<ModalBaseProps> = ({
       <div ref={modalRef} className={`modal-content ${className}`}>
         <div className="modal-header">
           <Typography.Title level={3}>{title}</Typography.Title>
-          <button className="modal-close" onClick={onClose} aria-label="Close modal">
-            &times;
-          </button>
+          <Button 
+            type="text" 
+            icon={<CloseOutlined />}
+            className="modal-close" 
+            onClick={onClose} 
+            aria-label="Close modal"
+          />
         </div>
         <div className="modal-body">
           {children}
