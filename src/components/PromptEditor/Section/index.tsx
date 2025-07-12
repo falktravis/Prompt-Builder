@@ -12,6 +12,7 @@ import { useTreeContext } from "@/contexts/TreeContext";
 import SectionHeader from "./SectionHeader";
 import useAutosizeTextArea from "@/hooks/useAutosizeTextArea";
 import { usePrompts } from "@/hooks/usePrompts"; // Added
+import { Typography } from "antd";
 
 interface SectionProps {
   section: SectionType;
@@ -48,7 +49,7 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
   
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
-  useAutosizeTextArea(textAreaRef, section.content, section.open);
+  useAutosizeTextArea(textAreaRef, section.content);
   
   useEffect(() => {
     if (section.linkedComponentId) {
@@ -156,7 +157,7 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
           
           {section.linkedComponentId && (
             <div className="linked-component-indicator">
-              <span>Linked to component</span>
+              <Typography.Text type="secondary">Linked to component</Typography.Text>
               {section.dirty && (
                 <button 
                   className="save-to-library-btn"

@@ -9,6 +9,7 @@ import React from "react";
 import { usePromptContext } from "@/contexts/PromptContext";
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import AddIcon from '@mui/icons-material/Add';
+import { Typography } from "antd";
 
 interface ActionBarProps {
   activePromptId: string | null; // Changed from number
@@ -53,7 +54,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
           title="Copy Prompt"
         >
           <ContentCopyIcon />
-          <span>Copy Prompt</span>
+          <Typography.Text>Copy Prompt</Typography.Text>
         </button>
 
         <button
@@ -62,7 +63,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
           title="Add New Section"
         >
           <AddIcon />
-          <span>New Section</span>
+          <Typography.Text>New Section</Typography.Text>
         </button>
       </div>
     </div>

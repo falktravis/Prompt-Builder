@@ -1,6 +1,7 @@
 'use client' // Error boundaries must be Client Components
  
 import { useEffect } from 'react'
+import { Typography } from "antd";
  
 export default function Error({
   error,
@@ -16,7 +17,7 @@ export default function Error({
  
   return (
     <div>
-      <h2>Something went wrong!</h2>
+      <Typography.Title level={2}>Something went wrong!</Typography.Title>
       <button
         onClick={
           // Attempt to recover by trying to re-render the segment

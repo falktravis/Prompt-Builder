@@ -14,6 +14,7 @@ import ActionBar from "./ActionBar";
 import "./PromptEditor.css";
 import { ComponentType as ComponentNodeType, Section as SectionType } from "../../types";
 import { v4 as uuidv4 } from 'uuid'; // Import uuidv4 at the top of the file
+import { Typography } from "antd";
 
 const PromptEditor: React.FC = () => {
   const { 
@@ -179,7 +180,7 @@ const PromptEditor: React.FC = () => {
     return (
       <div id="content">
         <div className="empty-state">
-          <p>No prompts available. Create a new prompt to get started.</p>
+          <Typography.Paragraph>No prompts available. Create a new prompt to get started.</Typography.Paragraph>
           <button onClick={() => addPrompt()}>Create Prompt</button>
         </div>
       </div>
@@ -235,7 +236,8 @@ const PromptEditor: React.FC = () => {
               ref={mainTitleInputRef}
             />
           ) : (
-            <h2
+            <Typography.Title
+              level={2}
               className="prompt-main-title-display"
               onClick={() => {
                 if (activePrompt) {
@@ -245,7 +247,7 @@ const PromptEditor: React.FC = () => {
               }}
             >
               {activePrompt.name}
-            </h2>
+            </Typography.Title>
           )}
         </div>
       )}

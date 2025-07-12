@@ -6,6 +6,7 @@
  */
 
 import React, { useRef } from "react";
+import { Button } from 'antd';
 import { useTreeContext } from "@/contexts/TreeContext";
 // FolderType is used by mergeTreeData and the types of treeData/parsedTreeFromLegacyFile
 import { FolderType } from "@/types"; 
@@ -81,20 +82,22 @@ const FileControls: React.FC = () => {
           accept=".json"
           style={{ display: "none" }}
         />
-        <a
-          className="flex-1 inline-block rounded-sm border border-indigo-600 bg-indigo-600 px-12 py-3 text-sm font-medium text-white hover:bg-transparent hover:text-indigo-600 focus:ring-3 focus:outline-hidden text-center py-8"
+        <Button
+          type="primary"
+          block
           onClick={() => fileInputRef.current?.click()}
           title="Load Component Library"
         >
           Load
-        </a>
-        <a
-          className="flex-1 inline-block rounded-sm border border-indigo-600 bg-indigo-600 px-12 py-3 text-sm font-medium text-white hover:bg-transparent hover:text-indigo-600 focus:ring-3 focus:outline-hidden text-center py-8"
+        </Button>
+        <Button
+          type="primary"
+          block
           onClick={handleSave}
           title="Save Component Library"
         >
           Save
-        </a>
+        </Button>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef } from "react";
 import "./Modal.css";
+import { Typography } from "antd";
 
 interface ModalBaseProps {
   isOpen: boolean;
@@ -59,7 +60,7 @@ const ModalBase: React.FC<ModalBaseProps> = ({
     <div className="modal-overlay">
       <div ref={modalRef} className={`modal-content ${className}`}>
         <div className="modal-header">
-          <h3>{title}</h3>
+          <Typography.Title level={3}>{title}</Typography.Title>
           <button className="modal-close" onClick={onClose} aria-label="Close modal">
             &times;
           </button>

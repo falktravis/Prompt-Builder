@@ -17,6 +17,7 @@ import { v4 as uuidv4 } from 'uuid'; // Added for generating string IDs
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import { Typography } from "antd";
 
 // Define getResourceURL for Next.js environment
 const getResourceURL = (path: string) => `/${path}`;
@@ -221,14 +222,14 @@ const CommunityComponentsModal: React.FC = () => {
           <div key={file.name} className="library-file-item">
             <div className="file-header">
               <div className="file-header-tree-view">
-                {file.isLoading && !file.content && <span>Loading tree...</span>}
-                {file.error && !file.content && <span>Error loading tree.</span>}
+                {file.isLoading && !file.content && <Typography.Text>Loading tree...</Typography.Text>}
+                {file.error && !file.content && <Typography.Text type="danger">Error loading tree.</Typography.Text>}
                 {file.content && file.content[0] && (
                   <SimpleTreeView 
                     nodes={file.content[0].children || []} 
                   />
                 )}
-                {!file.isLoading && !file.error && !file.content && <span>Empty or unavailable.</span>}
+                {!file.isLoading && !file.error && !file.content && <Typography.Text type="secondary">Empty or unavailable.</Typography.Text>}
               </div>
               <div className="file-actions">
                 <button 

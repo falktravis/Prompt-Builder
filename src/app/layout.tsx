@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { ConfigProvider } from "antd";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Prompt Builder | Open-Source Prompting IDE for Devs",
-  description: "Build faster with a free modular prompting tool for developers. Drag and drop to build better prompts for better outputs.",
+  title: "Prompt Composer",
+  description: "Compose prompts, rules faster. Drag and drop modular components to create better prompts or rules.",
 };
 
 export default function RootLayout({
@@ -12,7 +13,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <main>{children}</main>
+        <ConfigProvider>
+          <main>{children}</main>
+        </ConfigProvider>
       </body>
     </html>
   );

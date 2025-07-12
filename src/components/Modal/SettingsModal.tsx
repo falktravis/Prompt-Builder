@@ -9,6 +9,7 @@ import React, { useState, useEffect } from "react";
 import ModalBase from "./ModalBase";
 import { useAppContext } from "../../contexts/AppContext";
 import Switch from "@mui/material/Switch";
+import { Typography } from "antd";
 
 const SettingsModal: React.FC = () => {
   const { 
@@ -58,8 +59,8 @@ const SettingsModal: React.FC = () => {
     >
       <form onSubmit={handleSubmit}>
         <div className="form-group">
-          <h4>Markdown Component Prompting System</h4>
-          <p>Systematic method for structuring sectioned prompts for increased understanding. See a more in depth explanation <a href="https://github.com/falktravis/Prompt-Builder/discussions/1">here</a>.</p>
+          <Typography.Title level={4}>Markdown Component Prompting System</Typography.Title>
+          <Typography.Paragraph>Systematic method for structuring sectioned prompts for increased understanding. See a more in depth explanation <a href="https://github.com/falktravis/Prompt-Builder/discussions/1">here</a>.</Typography.Paragraph>
           <label className="settings-toggle">
             <span>Markdown Component Prompting System</span>
             <Switch

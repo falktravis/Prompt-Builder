@@ -11,6 +11,7 @@ import { useTreeContext } from "@/contexts/TreeContext";
 import TreeView from "./TreeView";
 import FileControls from "./FileControls";
 import "./SideBar.css";
+import { Typography } from "antd";
 
 const Sidebar: React.FC = () => {
   const { 
@@ -99,7 +100,7 @@ const Sidebar: React.FC = () => {
   return (
     <div id="side-bar">
       <header>
-        <h2>Library</h2>
+        <Typography.Title level={2}>Library</Typography.Title>
       </header>
       <div className="tree-container">
         <TreeView
