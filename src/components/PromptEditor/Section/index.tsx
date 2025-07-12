@@ -49,7 +49,7 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
   
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
-  useAutosizeTextArea(textAreaRef, section.content);
+  useAutosizeTextArea(textAreaRef, section.content, section.open);
   
   useEffect(() => {
     if (section.linkedComponentId) {
@@ -59,7 +59,7 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
           (linkedComponent.content !== section.originalContent ||
            linkedComponent.componentType !== section.type ||
            linkedComponent.name !== section.name)) {
-        updateSectionFromLinkedComponent(section, linkedComponent);
+        updateSectionFromLinkedComponent(promptId, section.id, linkedComponent);
       }
     }
   }, [treeData, section, updateSectionFromLinkedComponent]);

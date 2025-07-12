@@ -60,9 +60,9 @@ const SettingsModal: React.FC = () => {
       <form onSubmit={handleSubmit}>
         <div className="form-group">
           <Typography.Title level={4}>Markdown Component Prompting System</Typography.Title>
-          <Typography.Paragraph>Systematic method for structuring sectioned prompts for increased understanding. See a more in depth explanation <a href="https://github.com/falktravis/Prompt-Builder/discussions/1">here</a>.</Typography.Paragraph>
+          <Typography.Paragraph>Systematic method for structuring sectioned prompts for increased understanding. See a more in depth explanation <Typography.Link href="https://github.com/falktravis/Prompt-Builder/discussions/1" target="_blank">here</Typography.Link>.</Typography.Paragraph>
           <label className="settings-toggle">
-            <span>Markdown Component Prompting System</span>
+            <Typography.Text>Markdown Component Prompting System</Typography.Text>
             <Switch
               checked={formData.markdownPromptingEnabled}
               onChange={(e) => setFormData({ ...formData, markdownPromptingEnabled: e.target.checked })}
