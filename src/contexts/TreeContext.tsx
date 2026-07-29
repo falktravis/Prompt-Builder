@@ -3,7 +3,7 @@
  * Manages the component and folder tree structure
  */
 
-import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react";
 import { TreeNode, FolderType, ComponentType } from "../types";
 import { v4 as uuidv4 } from 'uuid';
 // import { supabase } from '../lib/supabaseClient'; // REMOVED
@@ -47,8 +47,13 @@ type TreeContextType = {
   componentBeingEdited: ComponentType | null;
   setComponentBeingEdited: React.Dispatch<React.SetStateAction<ComponentType | null>>;
   handleAddFolder: (parentId: string, name: string) => void;
-  handleAddComponent: (parentId: string, componentData: Omit<ComponentType, "id" | "type">) => void; 
+  handleAddComponent: (parentId: string, componentData: Omit<ComponentType, "id" | "type">) => void;
   handleUpdateComponent: (component: ComponentType) => void;
+  createComponentInLibrary: (params: {
+    component: Omit<ComponentType, "id" | "type">;
+    folderId?: string;
+    newFolderName?: string;
+  }) => ComponentType | null;
   handleDeleteNode: (nodeId: string) => void;
   handleNodeDrop: (draggedNodeId: string, targetNodeId: string) => void;
   handleMoveNodeUp: (nodeId: string) => void;
@@ -70,6 +75,7 @@ const TreeContext = createContext<TreeContextType>({
   handleAddFolder: () => {},
   handleAddComponent: () => {},
   handleUpdateComponent: () => {},
+  createComponentInLibrary: () => null,
   handleDeleteNode: () => {},
   handleNodeDrop: () => {},
   handleMoveNodeUp: () => {},
@@ -87,6 +93,23 @@ type TreeProviderProps = {
 export const TreeProvider = ({ children }: TreeProviderProps) => {
   const [treeData, setTreeData] = useState<FolderType[]>(INITIAL_TREE_DATA);
   const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
+
+  /**
+   * Every node id this client has seen or created. The server deletes exactly
+   * `knownIds − (ids in the saved tree)`, so rows created by the ingest API
+   * after our last fetch — which are absent from this set — survive our saves
+   * instead of being wiped by a full-table replace.
+   */
+  const knownNodeIdsRef = useRef<Set<string>>(new Set());
+
+  const rememberNodeIds = useCallback((nodes: TreeNode[]) => {
+    nodes.forEach(node => {
+      knownNodeIdsRef.current.add(node.id);
+      if (node.type === 'folder' && node.children) {
+        rememberNodeIds(node.children);
+      }
+    });
+  }, []);
   const [isComponentModalOpen, setComponentModalOpen] = useState(false);
   const [componentBeingEdited, setComponentBeingEdited] = useState<ComponentType | null>(null);
   const { appInitialized } = useAppContext();
@@ -213,10 +236,18 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
       // For now, let's assume a POST to /api/components with the whole tree.
       // The API would then be responsible for diffing and updating.
       // This requires the /api/components POST route to handle an array of FolderType.
+      // Anything we are about to save is, by definition, known to us
+      rememberNodeIds(currentTreeData);
+
       const response = await fetch('/api/components', { // This might need to be a PUT or a new endpoint e.g. /api/tree
         method: 'POST', // Or PUT if replacing the whole tree
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentTreeData), // Send the whole tree
+        // knownIds scopes the server's deletions to nodes we are authoritative
+        // about, so concurrently ingested rows are not destroyed
+        body: JSON.stringify({
+          tree: currentTreeData,
+          knownIds: Array.from(knownNodeIdsRef.current),
+        }),
       });
       if (!response.ok) {
         const errorData = await response.json();
@@ -251,6 +282,10 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
           const apiItemsFlat = await response.json(); // Expecting flat list from API
           
           if (apiItemsFlat && Array.isArray(apiItemsFlat) && apiItemsFlat.length > 0) {
+            // Every row we just loaded is a node we are authoritative about
+            apiItemsFlat.forEach((item: { id?: string }) => {
+              if (item?.id) knownNodeIdsRef.current.add(item.id);
+            });
             const structuredTree = buildTreeFromApiData(apiItemsFlat);
             const normalizedTree = normalizeExpansionState(structuredTree, true) as FolderType[]; // Root is expanded
             setTreeData(normalizedTree);
@@ -341,6 +376,57 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
     setTreeData(newTreeData);
     // saveTreeToApi will be called by the useEffect watching treeData
   };
+
+  /**
+   * Creates a library component, optionally inside a brand-new folder, in a
+   * single tree update.
+   *
+   * Doing this as two calls (handleAddFolder then handleAddComponent) would
+   * lose the component: both read `treeDataRef.current`, which is only
+   * refreshed in an effect, so the second call would not yet see the new
+   * folder and `insertNode` would find no matching parent.
+   *
+   * @returns The created component, or null if the destination can't be resolved
+   */
+  const createComponentInLibrary = useCallback((params: {
+    component: Omit<ComponentType, "id" | "type">;
+    folderId?: string;
+    newFolderName?: string;
+  }): ComponentType | null => {
+    const newComponent: ComponentType = {
+      ...params.component,
+      id: uuidv4(),
+      type: "component",
+    };
+
+    // One snapshot, both inserts — so the folder is guaranteed to be present
+    // in the tree the component is inserted into
+    const currentTree = treeDataRef.current;
+    const rootId = currentTree[0]?.id;
+    if (!rootId) return null;
+
+    let next = currentTree;
+    let parentId = params.folderId || rootId;
+
+    const trimmedFolderName = params.newFolderName?.trim();
+    if (trimmedFolderName) {
+      // New folders are created directly under the library root
+      const newFolder: FolderType = {
+        id: uuidv4(),
+        name: trimmedFolderName,
+        type: "folder",
+        children: [],
+        expanded: true,
+      };
+      next = insertNode(next, rootId, newFolder);
+      parentId = newFolder.id;
+    }
+
+    next = insertNode(next, parentId, newComponent);
+    setTreeData(next);
+
+    return newComponent;
+  }, [setTreeData, treeDataRef]);
 
   const handleUpdateComponent = (componentToUpdate: ComponentType) => {
     // Optimistic update
@@ -434,6 +520,7 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
       setComponentModalOpen, 
       componentBeingEdited, 
       setComponentBeingEdited, 
+      createComponentInLibrary,
       handleAddFolder, 
       handleAddComponent, 
       handleUpdateComponent, 

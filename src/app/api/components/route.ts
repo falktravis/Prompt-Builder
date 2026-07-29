@@ -14,7 +14,7 @@ import { FolderType, ComponentType, TreeNode } from '@/types'; // Added TreeNode
  */
 export async function GET() {
     try {
-        const stmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, created_at, updated_at FROM component_library');
+        const stmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library');
         const components = stmt.all() as (FolderType | ComponentType)[];
         return NextResponse.json(components);
     } catch (error) {
@@ -25,72 +25,106 @@ export async function GET() {
 
 /**
  * POST /api/components
- * Creates/updates the entire component library tree structure.
- * Expects an array of FolderType (usually the single root "Components" folder).
+ * Merges the client's component library tree into the database.
+ *
+ * Body: `{ tree: FolderType[], knownIds: string[] }` — `tree` is the client's
+ * current state, `knownIds` is every id the client has ever seen or created.
+ * A bare `FolderType[]` is still accepted for older clients, but without
+ * `knownIds` no deletions are performed.
+ *
+ * This used to `DELETE FROM component_library` and re-insert only what the
+ * client sent, which destroyed anything the ingest API had created since the
+ * client last fetched. Rows the client never knew about now survive: deletions
+ * are limited to ids the client knew about but did not send back.
  */
 export async function POST(request: Request) {
     try {
-        const treeData = await request.json() as FolderType[];
+        const body = await request.json();
 
-        if (!Array.isArray(treeData)) {
-            return NextResponse.json({ error: 'Request body must be an array of FolderType' }, { status: 400 });
+        const treeData: FolderType[] | undefined = Array.isArray(body)
+            ? body as FolderType[]
+            : (Array.isArray(body?.tree) ? body.tree as FolderType[] : undefined);
+
+        if (!treeData) {
+            return NextResponse.json(
+                { error: 'Request body must be an array of FolderType, or { tree, knownIds }' },
+                { status: 400 }
+            );
         }
 
-        // Start a transaction
-        db.exec('BEGIN');
+        const knownIds: string[] | null = Array.isArray(body?.knownIds)
+            ? body.knownIds.filter((id: unknown): id is string => typeof id === 'string')
+            : null;
 
-        try {
-            // Clear existing component library data
-            // In a multi-user scenario, this would be scoped by user_id
-            db.prepare('DELETE FROM component_library').run();
+        if (!knownIds) {
+            console.warn('[api/components] No knownIds supplied; skipping deletions for this save.');
+        }
 
-            const itemsToInsert: any[] = [];
-            const currentTimestamp = new Date().toISOString();
+        const itemsToUpsert: any[] = [];
+        const currentTimestamp = new Date().toISOString();
 
-            // Recursive function to flatten the tree and prepare items for insertion
-            const flattenTree = (nodes: TreeNode[], parentId: string | null) => {
-                nodes.forEach(node => {
-                    const item: any = {
-                        id: node.id || uuidv4(), // Ensure ID exists, generate if not (should be provided by client)
-                        parent_id: parentId,
-                        name: node.name,
-                        item_type: node.type,
-                        created_at: currentTimestamp,
-                        updated_at: currentTimestamp,
-                    };
+        // Recursive function to flatten the tree and prepare items for upsert.
+        // Depth-first, parents pushed before their children, so inserts stay
+        // valid once foreign keys are enforced.
+        const flattenTree = (nodes: TreeNode[], parentId: string | null) => {
+            nodes.forEach(node => {
+                const item: any = {
+                    id: node.id || uuidv4(), // Ensure ID exists, generate if not (should be provided by client)
+                    parent_id: parentId,
+                    name: node.name,
+                    item_type: node.type,
+                    created_at: currentTimestamp, // Only applied on insert; existing rows keep theirs
+                    updated_at: currentTimestamp,
+                };
 
-                    if (node.type === 'folder') {
-                        item.content = null;
-                        item.component_type = null;
-                        item.is_expanded = node.expanded !== undefined ? (node.expanded ? 1 : 0) : 0; // SQLite stores boolean as 0 or 1
-                        itemsToInsert.push(item);
-                        if (node.children && node.children.length > 0) {
-                            flattenTree(node.children, node.id);
-                        }
-                    } else if (node.type === 'component') {
-                        item.content = node.content;
-                        item.component_type = node.componentType;
-                        item.is_expanded = null; // Components are not expandable
-                        itemsToInsert.push(item);
+                if (node.type === 'folder') {
+                    item.content = null;
+                    item.component_type = null;
+                    item.is_expanded = node.expanded !== undefined ? (node.expanded ? 1 : 0) : 0; // SQLite stores boolean as 0 or 1
+                    itemsToUpsert.push(item);
+                    if (node.children && node.children.length > 0) {
+                        flattenTree(node.children, item.id);
                     }
-                });
-            };
-
-            // The treeData is an array of root folders (usually just one: "Components")
-            treeData.forEach(rootNode => {
-                if (rootNode.type === 'folder') {
-                    flattenTree([rootNode], null); // Root nodes have no parent_id
+                } else if (node.type === 'component') {
+                    item.content = node.content;
+                    item.component_type = node.componentType;
+                    item.is_expanded = null; // Components are not expandable
+                    itemsToUpsert.push(item);
                 }
             });
+        };
 
-            // Prepare statement for insertion
-            const stmt = db.prepare(
-                'INSERT INTO component_library (id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
+        // The treeData is an array of root folders (usually just one: "Components")
+        treeData.forEach(rootNode => {
+            if (rootNode.type === 'folder') {
+                flattenTree([rootNode], null); // Root nodes have no parent_id
+            }
+        });
 
-            // Insert all items
-            itemsToInsert.forEach(item => {
-                stmt.run(
+        const sentIds = new Set<string>(itemsToUpsert.map(item => item.id));
+        // Anything the client knew about but did not send back was deleted in the
+        // UI. Anything it never knew about (e.g. a folder the ingest API created
+        // after the client's last fetch) is left alone.
+        const idsToDelete = knownIds ? knownIds.filter(id => !sentIds.has(id)) : [];
+
+        const upsertStmt = db.prepare(`
+            INSERT INTO component_library
+                (id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                parent_id = excluded.parent_id,
+                name = excluded.name,
+                item_type = excluded.item_type,
+                content = excluded.content,
+                component_type = excluded.component_type,
+                is_expanded = excluded.is_expanded,
+                updated_at = excluded.updated_at
+        `);
+        const deleteStmt = db.prepare('DELETE FROM component_library WHERE id = ?');
+
+        const applyChanges = db.transaction(() => {
+            itemsToUpsert.forEach(item => {
+                upsertStmt.run(
                     item.id,
                     item.parent_id,
                     item.name,
@@ -103,21 +137,22 @@ export async function POST(request: Request) {
                 );
             });
 
-            db.exec('COMMIT');
+            idsToDelete.forEach(id => deleteStmt.run(id));
+        });
 
-            // After successful save, fetch and return the saved tree (or just a success message)
-            // For simplicity, returning the flat list of inserted items for now.
-            // The client-side `buildTreeFromApiData` will reconstruct the tree from this flat list.
-            const newItemsStmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library');
-            const newLibrary = newItemsStmt.all();
-
-            return NextResponse.json(newLibrary, { status: 201 });
-
+        try {
+            applyChanges();
         } catch (dbError) {
-            db.exec('ROLLBACK'); // Rollback transaction on error
             console.error('Database error during component/folder tree update:', dbError);
             return NextResponse.json({ error: 'Failed to update component/folder tree in database' }, { status: 500 });
         }
+
+        // Return the full library so the client can reconcile with rows it did
+        // not know about (e.g. freshly ingested folders).
+        const newItemsStmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library');
+        const newLibrary = newItemsStmt.all();
+
+        return NextResponse.json(newLibrary, { status: 200 });
 
     } catch (error) {
         console.error('Error processing request for component/folder tree update:', error);

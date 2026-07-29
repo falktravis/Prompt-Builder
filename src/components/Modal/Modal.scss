@@ -403,6 +403,50 @@ small {
 }
 
 // Specific styles for buttons within .confirm-delete-modal
+/* Saving a prompt section into the component library */
+.save-component-modal {
+  select {
+    width: 100%;
+    padding: 0.5rem;
+    background-color: colors.$bg-color;
+    border: 1px solid colors.$dark-gray;
+    border-radius: 4px;
+    color: colors.$text-color;
+    font-family: typography.$primary-font;
+    font-size: typography.$font-size-sm;
+    cursor: pointer;
+
+    &:focus {
+      outline: none;
+      border-color: colors.$accent-color;
+    }
+
+    option {
+      background-color: colors.$side-bar-bg;
+      color: colors.$text-color;
+    }
+  }
+
+  .field-hint {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: typography.$font-size-sm;
+    color: colors.$light-gray;
+    opacity: 0.7;
+  }
+
+  .save-component-summary {
+    margin: 0.75rem auto 0;
+    width: 97%;
+    font-size: typography.$font-size-sm;
+    color: colors.$light-gray;
+
+    strong {
+      color: colors.$text-color;
+    }
+  }
+}
+
 .confirm-delete-modal {
   .form-actions {
     button.danger {

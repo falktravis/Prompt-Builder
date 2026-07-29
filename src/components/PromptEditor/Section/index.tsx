@@ -11,6 +11,7 @@ import { usePromptContext } from "@/contexts/PromptContext";
 import { useTreeContext } from "@/contexts/TreeContext";
 import SectionHeader from "./SectionHeader";
 import HighlightedTextarea from "@/components/HighlightedTextarea";
+import SaveComponentModal from "@/components/Modal/SaveComponentModal";
 import { usePrompts } from "@/hooks/usePrompts"; // Added
 import { getTypeColor } from "@/lib/frameworks";
 
@@ -49,7 +50,19 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
   const { saveSectionToComponentLibrary } = usePrompts(); 
   
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isSaveModalOpen, setSaveModalOpen] = useState(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Saving as a new library component: the section then tracks the new
+  // component, leaving the original untouched at its previous wording
+  const handleSavedAsNewComponent = (component: ComponentType) => {
+    updateSection(promptId, section.id, {
+      name: component.name,
+      linkedComponentId: component.id,
+      originalContent: component.content,
+      dirty: false,
+    });
+  };
 
   useEffect(() => {
     if (section.linkedComponentId) {
@@ -191,21 +204,53 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
             isOpen={section.open}
           />
           
-          {section.linkedComponentId && (
+          {section.linkedComponentId ? (
             <div className="linked-component-indicator">
               <span>Linked to component</span>
               {section.dirty && (
-                <button 
+                <>
+                  <button
+                    className="save-to-library-btn"
+                    onClick={() => saveSectionToComponentLibrary(promptId, section.id)}
+                    title="Update the linked component with these changes"
+                  >
+                    Save to Library
+                  </button>
+                  <button
+                    className="save-as-new-btn"
+                    onClick={() => setSaveModalOpen(true)}
+                    title="Save as a separate component, leaving the original unchanged"
+                  >
+                    Save as New
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            section.content.trim() && (
+              <div className="linked-component-indicator">
+                <span>Not in library</span>
+                <button
                   className="save-to-library-btn"
-                  onClick={() => saveSectionToComponentLibrary(promptId, section.id)}
+                  onClick={() => setSaveModalOpen(true)}
+                  title="Save this section to the component library"
                 >
                   Save to Library
                 </button>
-              )}
-            </div>
+              </div>
+            )
           )}
         </div>
       )}
+
+      <SaveComponentModal
+        isOpen={isSaveModalOpen}
+        onClose={() => setSaveModalOpen(false)}
+        defaultName={section.name}
+        content={section.content}
+        componentType={section.type}
+        onSaved={handleSavedAsNewComponent}
+      />
     </div>
   );
 };

@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+    // Emit .next/standalone so the Docker runtime stage can run `node server.js`
+    // without carrying the full node_modules tree
+    output: 'standalone',
+    // better-sqlite3 is a native addon; keep it external so it is required at
+    // runtime from node_modules rather than bundled
+    serverExternalPackages: ['better-sqlite3'],
     sassOptions: {
         includePaths: [path.join(__dirname, 'src/styles')], // Corrected to 'src/styles'
         prependData: `

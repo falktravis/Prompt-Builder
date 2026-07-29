@@ -82,7 +82,11 @@ try {
   console.log('Database initialization complete.');
 } catch (error) {
   console.error('Error initializing database:', error);
-} finally {
   db.close();
-  console.log('Database connection closed.');
+  // Exit non-zero so a failed schema init stops the container instead of
+  // leaving the app to 500 on every query against a table-less database
+  process.exit(1);
 }
+
+db.close();
+console.log('Database connection closed.');

@@ -71,11 +71,31 @@ export async function POST(request: Request) {
       }
 
       // ── 2. Upsert component_library: folder + one component per section ──
+      // The UI expects a single root folder ("Components") and only renders what
+      // hangs off it. Inserting with parent_id = NULL created a competing second
+      // root, so ingested folders never showed up in the sidebar.
+      const rootFolder = db
+        .prepare(
+          "SELECT id FROM component_library WHERE item_type = 'folder' AND parent_id IS NULL ORDER BY created_at ASC, id ASC LIMIT 1",
+        )
+        .get() as { id: string } | undefined;
+
+      let rootId: string;
+      if (rootFolder) {
+        rootId = rootFolder.id;
+      } else {
+        // Genuinely no root yet — create the one the client would have created
+        rootId = uuidv4();
+        db.prepare(
+          'INSERT INTO component_library (id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at) VALUES (?, NULL, ?, ?, NULL, NULL, 1, ?, ?)',
+        ).run(rootId, 'Components', 'folder', now, now);
+      }
+
       const existingFolder = db
         .prepare(
-          "SELECT id FROM component_library WHERE name = ? AND item_type = 'folder' AND parent_id IS NULL",
+          "SELECT id FROM component_library WHERE name = ? AND item_type = 'folder' AND parent_id = ?",
         )
-        .get(promptName) as { id: string } | undefined;
+        .get(promptName, rootId) as { id: string } | undefined;
 
       let folderId: string;
       if (existingFolder) {
@@ -86,8 +106,8 @@ export async function POST(request: Request) {
       } else {
         folderId = uuidv4();
         db.prepare(
-          'INSERT INTO component_library (id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at) VALUES (?, NULL, ?, ?, NULL, NULL, 1, ?, ?)',
-        ).run(folderId, promptName, 'folder', now, now);
+          'INSERT INTO component_library (id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, NULL, 1, ?, ?)',
+        ).run(folderId, rootId, promptName, 'folder', now, now);
       }
 
       const insertComponent = db.prepare(

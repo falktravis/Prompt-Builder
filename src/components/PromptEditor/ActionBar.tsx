@@ -50,7 +50,7 @@ const ActionBar: React.FC<ActionBarProps> = ({
 
     if (markdownEnabled && systemPrompt) {
       // If markdown is enabled, format the prompt text accordingly
-      promptText = systemPrompt + "\\n\\n" + promptText;
+      promptText = systemPrompt + "\n\n" + promptText;
     }
 
     await copyToClipboard(promptText);

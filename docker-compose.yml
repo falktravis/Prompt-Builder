@@ -13,18 +13,18 @@ services:
       - "3000:3000"
 
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
 
     volumes:
       - prompt_builder_data:/app/data
 
-    command: >
-      sh -lc "HOSTNAME=0.0.0.0 npm run db:init || true &&
-      HOSTNAME=0.0.0.0 npm run dev -- --port 3000"
+    # Schema init and server start come from the image CMD, which fails hard if
+    # init-db exits non-zero rather than serving against a table-less database
 
 volumes:
+  # Compose-managed rather than external, so a fresh `docker compose up` works
+  # without the operator first running `docker volume create` (closes B9)
   prompt_builder_data:
-    external: true
     name: prompt_builder_data

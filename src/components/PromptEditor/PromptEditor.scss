@@ -360,6 +360,25 @@
               background-color: color.adjust(#08D9D6, $lightness: 10%); // Lighter accent color on hover
             }
           }
+
+          // Secondary action: forks a new component instead of updating the
+          // linked one, so it reads as the less-default of the two
+          .save-as-new-btn {
+            margin-left: 6px;
+            margin-right: 6px;
+            padding: 3px 8px;
+            background-color: transparent;
+            color: #08D9D6;
+            border: 1px solid #08D9D6;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            font-weight: bold;
+
+            &:hover {
+              background-color: rgba(#08D9D6, 0.12);
+            }
+          }
         }
       }
      }

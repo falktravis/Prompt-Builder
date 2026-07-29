@@ -46,7 +46,14 @@ const parseOptions = (body: string): string[] => {
   // Needs at least two choices, every one non-empty. The non-empty rule is what
   // makes `https://example.com` and `a//b` typos fall through to free text.
   if (parts.length < 2 || parts.some(part => !part)) return [];
-  return parts;
+
+  // A repeated choice is meaningless in a dropdown, and duplicates would collide
+  // as React keys. Collapse them, keeping first-appearance order.
+  const unique = Array.from(new Set(parts));
+
+  // If the repeats were the only thing making this look like a list
+  // (e.g. `{{a/a}}`), it isn't a choice at all — fall back to free text.
+  return unique.length < 2 ? [] : unique;
 };
 
 /**

@@ -3,11 +3,11 @@
  * Manages prompts and their sections
  */
 
-import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react";
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useMemo, useRef } from "react";
 import { v4 as uuidv4 } from 'uuid';
 import { Prompt, Section, ComponentType, Settings } from "@/types";
 import { useAppContext } from './AppContext';
-import { debounce } from "@/utils/debounce";
+import { debounce, debounceByKey } from "@/utils/debounce";
 import { extractVariablesFromSections, extractVariableSpecsFromSections, VariableSpec } from "@/utils/variableUtils";
 
 // Context type definition
@@ -110,16 +110,15 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
           const fetchedPrompts = await promptsResponse.json();
           setPrompts(fetchedPrompts);
 
-          // Assuming active_prompt_id is stored in a general app-config or user-preferences
-          // This endpoint might need to be /api/user-preferences/activePromptId or similar
-          const activeIdResponse = await fetch('/api/app-config/activePromptId');
-          if (!activeIdResponse.ok) {
+          // active_prompt_id lives on the app_config row, served by /api/settings
+          const settingsResponse = await fetch('/api/settings');
+          if (!settingsResponse.ok) {
             // If not found or error, don't throw, just proceed without an active ID or set to first.
             console.warn('Failed to fetch active prompt ID or none set.');
             setActivePromptId(fetchedPrompts.length > 0 ? fetchedPrompts[0].id : null);
           } else {
-            const activeIdData = await activeIdResponse.json();
-            setActivePromptId(activeIdData.activePromptId);
+            const settingsData = await settingsResponse.json();
+            setActivePromptId(settingsData.activePromptId ?? null);
           }
 
         } catch (error) {
@@ -143,19 +142,27 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     }
   }, [prompts, activePromptId, isPromptsLoading]);
 
-  const saveActivePromptIdToApi = useCallback(debounce(async (currentActivePromptId: string | null) => {
-    if (!appInitialized || activePromptIdChangeIsFromAddPrompt.current) return;
+  // Read through a ref so the debouncers below can be created once and keep a
+  // stable identity — re-creating them would drop their pending timers.
+  const appInitializedRef = useRef(appInitialized);
+  useEffect(() => {
+    appInitializedRef.current = appInitialized;
+  }, [appInitialized]);
+
+  const saveActivePromptIdToApi = useMemo(() => debounce(async (currentActivePromptId: string | null) => {
+    if (!appInitializedRef.current || activePromptIdChangeIsFromAddPrompt.current) return;
     try {
-      // This endpoint should match where active_prompt_id is stored (e.g., user_preferences or app_config)
-      await fetch('/api/app-config/activePromptId', {
-        method: 'PUT',
+      // active_prompt_id is persisted on the app_config row via /api/settings,
+      // which merges it without touching settings_json
+      await fetch('/api/settings', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ activePromptId: currentActivePromptId }),
       });
     } catch (error) {
       console.error('Failed to save active prompt ID:', error);
     }
-  }, 1000), [appInitialized]);
+  }, 1000), []);
 
   useEffect(() => {
     if (appInitialized && !isPromptsLoading) {
@@ -164,8 +171,10 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [activePromptId, appInitialized, isPromptsLoading, saveActivePromptIdToApi]);
 
 
-  const updatePromptInApi = useCallback(debounce(async (promptToUpdate: Prompt) => {
-    if (!appInitialized) return;
+  // Keyed by prompt id: a single shared timer meant that editing prompt A then
+  // prompt B inside the debounce window cancelled A's save entirely.
+  const updatePromptInApi = useMemo(() => debounceByKey(async (promptToUpdate: Prompt) => {
+    if (!appInitializedRef.current) return;
     try {
       // Ensure sections sent to API are clean if necessary (e.g. no UI-only state like 'editingHeader')
       // For now, sending the whole prompt object as is.
@@ -176,11 +185,23 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...restOfPrompt, sections: sectionsForApi }),
+        // Lets a save flushed during unload finish after the page is gone
+        keepalive: true,
       });
     } catch (error) {
       console.error(`Failed to update prompt ${promptToUpdate.id}:`, error);
     }
-  }, 1000), [appInitialized]);
+  }, 1000, (promptToUpdate: Prompt) => promptToUpdate.id), []);
+
+  // Don't lose a save that is still sitting in the debounce window on unload
+  useEffect(() => {
+    const flushPendingSaves = () => updatePromptInApi.flush();
+    window.addEventListener('beforeunload', flushPendingSaves);
+    return () => {
+      window.removeEventListener('beforeunload', flushPendingSaves);
+      flushPendingSaves();
+    };
+  }, [updatePromptInApi]);
 
   const addPrompt = useCallback(async (name?: string, options?: { sections?: Section[]; variables?: Record<string, string> }): Promise<Prompt> => {
     activePromptIdChangeIsFromAddPrompt.current = true;
@@ -337,8 +358,10 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   const deletePrompt = useCallback(async (promptId: string) => {
     setPrompts(prevPrompts => prevPrompts.filter(p => p.id !== promptId));
     if (activePromptIdRef.current === promptId) {
-      const newActiveId = promptsRef.current.length > 0 ? promptsRef.current[0].id : null;
-      setActivePromptId(newActiveId);
+      // promptsRef still contains the prompt being deleted, so filter it out first —
+      // otherwise the "next" active prompt can be the one just removed
+      const remainingPrompts = promptsRef.current.filter(p => p.id !== promptId);
+      setActivePromptId(remainingPrompts.length > 0 ? remainingPrompts[0].id : null);
       // No need to call saveActivePromptIdToApi here if useEffect for activePromptId handles it
     }
     try {
@@ -350,13 +373,40 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [setPrompts, setActivePromptId, promptsRef, activePromptIdRef]);
 
   const updatePromptName = useCallback((promptId: string, newName: string) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p => (p.id === promptId ? { ...p, name: newName } : p))
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      updatePromptInApi({ ...promptToUpdate, name: newName });
-    }
+    const prompt = promptsRef.current.find(p => p.id === promptId);
+    if (!prompt) return;
+
+    const updatedPrompt = { ...prompt, name: newName };
+    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
+    updatePromptInApi(updatedPrompt);
+  }, [setPrompts, promptsRef, updatePromptInApi]);
+
+  /**
+   * Applies a transform to one prompt's sections, updating local state and
+   * persisting the *result*.
+   *
+   * Every mutator used to re-read `promptsRef.current` after calling setPrompts
+   * and hand that to updatePromptInApi. The ref is only refreshed in an effect,
+   * so within the same handler it still held pre-mutation state — reorders and
+   * inserts were persisted as if they had never happened. Routing them all
+   * through here makes it structurally impossible to repeat.
+   *
+   * @param transform - Returns the new section list, or null to make this a no-op
+   */
+  const applyToPromptSections = useCallback((
+    promptId: string,
+    transform: (sections: Section[]) => Section[] | null
+  ): Prompt | undefined => {
+    const prompt = promptsRef.current.find(p => p.id === promptId);
+    if (!prompt) return undefined;
+
+    const newSections = transform(prompt.sections);
+    if (!newSections) return undefined;
+
+    const updatedPrompt = { ...prompt, sections: newSections };
+    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
+    updatePromptInApi(updatedPrompt);
+    return updatedPrompt;
   }, [setPrompts, promptsRef, updatePromptInApi]);
 
   const addSectionToPrompt = useCallback((promptId: string, type?: Settings['defaultSectionType']): string | undefined => {
@@ -369,78 +419,32 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
       open: true,
       dirty: false,
     };
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p =>
-        p.id === promptId ? { ...p, sections: [...p.sections, newSection] } : p
-      )
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      updatePromptInApi({ ...promptToUpdate, sections: [...promptToUpdate.sections, newSection] });
-    }
-    return newSection.id;
-  }, [setPrompts, promptsRef, updatePromptInApi, settings.defaultSectionType]);
+    const updated = applyToPromptSections(promptId, sections => [...sections, newSection]);
+    return updated ? newSection.id : undefined;
+  }, [applyToPromptSections, settings.defaultSectionType]);
 
   const updateSection = useCallback((promptId: string, sectionId: string, updates: Partial<Omit<Section, "id">>) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p =>
-        p.id === promptId
-          ? {
-              ...p,
-              sections: p.sections.map(s =>
-                s.id === sectionId ? { ...s, ...updates, dirty: true } : s
-              ),
-            }
-          : p
-      )
+    applyToPromptSections(promptId, sections =>
+      sections.map(s => (s.id === sectionId ? { ...s, ...updates, dirty: true } : s))
     );
-    // Debounced update to API
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      const updatedSections = promptToUpdate.sections.map(s => 
-        s.id === sectionId ? { ...s, ...updates, dirty: true } : s
-      );
-      updatePromptInApi({ ...promptToUpdate, sections: updatedSections });
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+  }, [applyToPromptSections]);
 
   const deleteSection = useCallback((promptId: string, sectionId: string) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p =>
-        p.id === promptId
-          ? { ...p, sections: p.sections.filter(s => s.id !== sectionId) }
-          : p
-      )
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      const updatedSections = promptToUpdate.sections.filter(s => s.id !== sectionId);
-      updatePromptInApi({ ...promptToUpdate, sections: updatedSections });
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    applyToPromptSections(promptId, sections => sections.filter(s => s.id !== sectionId));
+  }, [applyToPromptSections]);
 
   const moveSection = useCallback((promptId: string, sectionId: string, direction: 'up' | 'down') => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p => {
-        if (p.id === promptId) {
-          const index = p.sections.findIndex(s => s.id === sectionId);
-          if (index === -1) return p;
-          const newIndex = direction === 'up' ? index - 1 : index + 1;
-          if (newIndex < 0 || newIndex >= p.sections.length) return p;
-          const newSections = [...p.sections];
-          const [movedSection] = newSections.splice(index, 1);
-          newSections.splice(newIndex, 0, movedSection);
-          return { ...p, sections: newSections };
-        }
-        return p;
-      })
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      // Logic to reorder sections for API update (already done in local state by this point)
-      updatePromptInApi(promptToUpdate); 
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    applyToPromptSections(promptId, sections => {
+      const index = sections.findIndex(s => s.id === sectionId);
+      if (index === -1) return null;
+      const newIndex = direction === 'up' ? index - 1 : index + 1;
+      if (newIndex < 0 || newIndex >= sections.length) return null;
+      const newSections = [...sections];
+      const [movedSection] = newSections.splice(index, 1);
+      newSections.splice(newIndex, 0, movedSection);
+      return newSections;
+    });
+  }, [applyToPromptSections]);
 
   const moveSectionUp = useCallback((promptId: string, sectionId: string) => {
     moveSection(promptId, sectionId, 'up');
@@ -451,24 +455,15 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [moveSection]);
 
   const moveSectionToIndex = useCallback((promptId: string, sectionId: string, newIndex: number) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p => {
-        if (p.id === promptId) {
-          const oldIndex = p.sections.findIndex(s => s.id === sectionId);
-          if (oldIndex === -1) return p;
-          const newSections = [...p.sections];
-          const [movedSection] = newSections.splice(oldIndex, 1);
-          newSections.splice(newIndex, 0, movedSection);
-          return { ...p, sections: newSections };
-        }
-        return p;
-      })
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      updatePromptInApi(promptToUpdate);
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    applyToPromptSections(promptId, sections => {
+      const oldIndex = sections.findIndex(s => s.id === sectionId);
+      if (oldIndex === -1) return null;
+      const newSections = [...sections];
+      const [movedSection] = newSections.splice(oldIndex, 1);
+      newSections.splice(newIndex, 0, movedSection);
+      return newSections;
+    });
+  }, [applyToPromptSections]);
 
   const toggleSectionOpen = useCallback((promptId: string, sectionId: string) => {
     setPrompts(prevPrompts =>
@@ -487,44 +482,21 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [setPrompts]);
 
   const updateSectionFromLinkedComponent = useCallback((promptId: string, sectionId: string, component: ComponentType) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p =>
-        p.id === promptId
+    applyToPromptSections(promptId, sections =>
+      sections.map(s =>
+        s.id === sectionId
           ? {
-              ...p,
-              sections: p.sections.map(s =>
-                s.id === sectionId
-                  ? {
-                      ...s,
-                      content: component.content || '',
-                      type: component.componentType || s.type, // Corrected: componentType
-                      linkedComponentId: component.id, // Set linkedComponentId
-                      // isLinked removed as it's not in Section type
-                      name: component.name, // Typically, you'd also update the section name
-                      dirty: true,
-                    }
-                  : s
-              ),
+              ...s,
+              content: component.content || '',
+              type: component.componentType || s.type, // Corrected: componentType
+              linkedComponentId: component.id, // Set linkedComponentId
+              name: component.name, // Typically, you'd also update the section name
+              dirty: true,
             }
-          : p
+          : s
       )
     );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      // Create a new sections array for the update to ensure reactivity and correct data for API
-      const updatedSections = promptToUpdate.sections.map(s =>
-        s.id === sectionId ? {
-          ...s,
-          content: component.content || '',
-          type: component.componentType || s.type,
-          linkedComponentId: component.id,
-          name: component.name,
-          dirty: true,
-        } : s
-      );
-      updatePromptInApi({ ...promptToUpdate, sections: updatedSections });
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+  }, [applyToPromptSections]);
 
   const getCompiledPromptText = useCallback((promptId: string): string => {
     const prompt = promptsRef.current.find(p => p.id === promptId);
@@ -534,21 +506,12 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [promptsRef]);
 
   const addSectionAtIndex = useCallback((promptId: string, section: Section, index: number) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p => {
-        if (p.id === promptId) {
-          const newSections = [...p.sections];
-          newSections.splice(index, 0, section);
-          return { ...p, sections: newSections };
-        }
-        return p;
-      })
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      updatePromptInApi(promptToUpdate);
-    }
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    applyToPromptSections(promptId, sections => {
+      const newSections = [...sections];
+      newSections.splice(index, 0, section);
+      return newSections;
+    });
+  }, [applyToPromptSections]);
 
   const addSectionFromComponent = useCallback((promptId: string, componentData: ComponentType, index: number) => {
     const newSection: Section = {
@@ -576,24 +539,18 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [setNewlyAddedSectionIdForFocus]);
 
   const updatePromptVariables = useCallback((promptId: string, variables: Record<string, string>) => {
-    setPrompts(prevPrompts =>
-      prevPrompts.map(p =>
-        p.id === promptId
-          ? { ...p, variables: { ...p.variables, ...variables } }
-          : p
-      )
-    );
-    const promptToUpdate = promptsRef.current.find(p => p.id === promptId);
-    if (promptToUpdate) {
-      const updatedPrompt = { ...promptToUpdate, variables: { ...promptToUpdate.variables, ...variables } };
-      updatePromptInApi(updatedPrompt);
-    }
+    const prompt = promptsRef.current.find(p => p.id === promptId);
+    if (!prompt) return;
+
+    const updatedPrompt = { ...prompt, variables: { ...prompt.variables, ...variables } };
+    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
+    updatePromptInApi(updatedPrompt);
   }, [setPrompts, promptsRef, updatePromptInApi]);
 
   const getPromptVariables = useCallback((promptId: string): Record<string, string> => {
-    const prompt = promptsRef.current.find(p => p.id === promptId);
+    const prompt = prompts.find(p => p.id === promptId);
     return prompt?.variables || {};
-  }, [promptsRef]);
+  }, [prompts]);
 
   const getPromptVariableNames = useCallback((promptId: string): string[] => {
     // Find the prompt from the prompts array (current render state, not stale ref)
