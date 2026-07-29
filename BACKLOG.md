@@ -13,49 +13,6 @@ Drafted 2026-07-06 from a full code review (frontend, backend/data layer, and th
 
 ---
 
-## B — P1 Remediations
-
-### B1 — Linked-component sync loop: `originalContent` never updated — [P1] [Sonnet 5] [S]
-**Problem:** `updateSectionFromLinkedComponent` updates a section's `content`/`type`/`name` but not `originalContent` ([src/contexts/PromptContext.tsx:494-508](src/contexts/PromptContext.tsx#L494-L508)). The Section effect re-syncs whenever `linkedComponent.content !== section.originalContent` ([src/components/PromptEditor/Section/index.tsx:58-63](src/components/PromptEditor/Section/index.tsx#L58-L63)), so after one sync the comparison stays true forever — redundant updates and a perpetually `dirty` section on every `treeData` change.
-**Action:** Set `originalContent` to the linked component's content inside `updateSectionFromLinkedComponent`.
-**Acceptance:** Edit a linked component; the section syncs once, is not re-marked dirty on unrelated tree changes, and React DevTools shows no repeated update loop.
-
-### B3 — Enable SQLite foreign-key enforcement — [P1] [Sonnet 5] [S]
-**Problem:** `src/lib/db.ts` never runs `PRAGMA foreign_keys = ON` (better-sqlite3 defaults OFF), so every `ON DELETE CASCADE` / `SET NULL` in `scripts/init-db.mjs` is dead. Folder deletes rely on a cascade that never fires; the prompts DELETE route compensates manually.
-**Action:** Add `db.pragma('foreign_keys = ON');` at connection open in `src/lib/db.ts` (next to the existing WAL pragma, ~`:24`). Re-test: deleting a folder cascades to children; deleting the active prompt nulls `app_config.active_prompt_id`.
-**Acceptance:** Delete a folder with children via the API — child rows are gone; existing routes still pass manual smoke tests (no new FK violations on normal flows, e.g. bulk save inserting children before parents must still work — verify insert order or use deferred approach).
-
-### B4 — Folder expansion state never restored — [P1] [Sonnet 5] [S]
-*Scope narrowed 2026-07-29: the SELECT half landed in `dc32952` as a side effect of A4. The mapping half is still open, so the symptom is unchanged.*
-**Problem:** `GET /api/components` now returns `is_expanded`, but `buildTreeFromApiData` mis-maps it for every non-root folder: [src/contexts/TreeContext.tsx:172](src/contexts/TreeContext.tsx#L172) tests `item.is_expanded === true`, while SQLite yields the number `1` — so the comparison is always false and every folder below the root still loads collapsed. The root folder is handled separately and correctly (`:148` tests `=== 1`).
-**Action:** Map the integer to a boolean at `:172` the way `:148` already does (`=== 1`), or normalize `is_expanded` to a boolean once when the API response is parsed so both call sites agree.
-**Acceptance:** Expand some nested folders, reload: expansion state is restored. Verified against the live API, which returns `is_expanded` as a number (`1`/`0`), not a boolean.
-
-### B6 — Unify the two markdown parsers — [P1] [Opus 4.8] [L]
-**Problem:** The same markdown file parses differently depending on entry path. Server ingest uses a `Heading:` line regex `^([A-Za-z][A-Za-z ]{0,30}):\s*(.*)$` ([src/utils/markdownParser.ts:27](src/utils/markdownParser.ts#L27)) — prose like `Note: see below` starts a bogus section, and headings > 31 chars or containing digits are silently dropped into body text. The client importer splits on `#` ATX headers with fenced-code awareness ([src/utils/markdownImport.ts:63](src/utils/markdownImport.ts#L63)).
-**Action:** Extract one shared, header-based parsing core (pure, no MUI/React imports — respect the client/server split documented at [markdownImport.ts:4-7](src/utils/markdownImport.ts#L4-L7)) used by both `parsePromptMarkdown` (ingest) and `parseMarkdownByHeaders` (import modal). Align section-type mapping with the registry in `src/lib/frameworks.ts` (aliases, framework detection). Keep any `# type: Title` special-casing in one place.
-**Acceptance:** The same sample file POSTed to `/api/prompts/ingest` and imported via the UI produces identical section names, types, and content. Unit tests cover: prose colons, long headings, fenced code containing `#`, and the `# type: Title` form.
-
-### B7 — Finish the markdown-import feature loose ends — [P1] [Opus 4.8] [M]
-*(Assumes the current import/frameworks changeset is committed.)*
-**Problem/Action — four items:**
-1. **Duplicated headings:** `parseMarkdownByHeaders` keeps the `# Header` line as the first line of `content` ([src/utils/markdownImport.ts:119](src/utils/markdownImport.ts#L119)) and `ImportPromptModal` stores it verbatim ([src/components/Modal/ImportPromptModal.tsx:149](src/components/Modal/ImportPromptModal.tsx#L149), `:182`); compiled prompts re-emit their own per-section header, doubling it. Strip the heading line from stored content (the name already carries it).
-2. **Empty-tree dangling links:** `handleImport` only inserts components into the tree `if (root)` ([ImportPromptModal.tsx:167](src/components/Modal/ImportPromptModal.tsx#L167)) but always creates the prompt with `linkedComponentId`s (`:180-189`). On an empty tree this yields sections linked to nonexistent components. Create the root folder when missing (or import unlinked in that case).
-3. **Missing drag colors for new types:** `TreeNode.tsx:98` builds `dragging-component-${type}` but `App.scss:42-60` styles only the legacy five types. Drive the drag-preview border color from the `frameworks.ts` registry (inline CSS var, like Section's `--section-color`) instead of per-type SCSS classes.
-4. **Lint check:** an `eslint-disable-next-line react-hooks/exhaustive-deps` was removed at [src/components/PromptEditor/Section/index.tsx:65](src/components/PromptEditor/Section/index.tsx#L65) without changing the dep array — run `npm run lint` and resolve whatever surfaces.
-**Acceptance:** Importing a markdown file then copying the compiled prompt shows each heading once; import into a brand-new empty library works with functional links; dragging a component of a new type (e.g. `goal`) shows its registry color; `npm run lint` is clean.
-
-### B8 — Define and enforce the API trust model — [P1] [Opus 4.8] [M]
-**Problem:** Every route is unauthenticated, including destructive `POST /api/components` (full library replace) and `POST /api/prompts/ingest` (arbitrary writes, no body-size cap). Fine for localhost-only, but the compose/n8n setup reaches across containers and can expose port 3000 to the LAN.
-**Action:**
-- Bind the published port to loopback in `docker-compose.yml` (`127.0.0.1:3000:3000`) as the default; document how to widen it deliberately.
-- Add an optional shared-secret header check to `/api/prompts/ingest` (secret via env var; skip check when unset), and set the header in the n8n workflow (`scripts/n8n-workflow-prompt-ingest.json`).
-- Add a request body-size limit and shape validation (e.g. zod) to `ingest` and `settings` POST bodies.
-- Document the trust model (localhost, single user) in README.
-**Acceptance:** Default compose is unreachable from other LAN hosts; ingest rejects wrong/missing secret when configured and oversized bodies with 4xx; README states the model.
-
----
-
 ## C — P2 Enhancements
 
 ### C1 — Re-enable disabled lint rules and fix violations — [P2] [Sonnet 5] [M]
@@ -162,10 +119,11 @@ Drafted 2026-07-06 from a full code review (frontend, backend/data layer, and th
 
 ---
 
-## Suggested sequencing for the week
+## Suggested sequencing
 
-*Everything completed so far lives in [`BACKLOG-completed.md`](BACKLOG-completed.md) — no item appears in both files. What remains:*
+*The P0 and P1 blocks are both complete and live in [`BACKLOG-completed.md`](BACKLOG-completed.md) — no item appears in both files. Only P2 and P3 remain:*
 
-1. **Finish the P1 block:** B1, B4 (small, high-payoff), then B3, then B6/B7 together, then B8.
-2. **Quality ratchet:** C2 → C1 → C3/C4 → C12 (tests lock in the fixes above, and C12 is now overdue — every fix so far has been verified by throwaway scripts that were deleted afterwards).
-3. **Features (D)** only after C3/C10 exist — most D items build on them. (D7 was the exception and has landed.)
+1. **Tests first, this time.** C12 is the most overdue item in the file. Every P0 and P1 fix was verified by throwaway scripts that were deleted afterwards, so none of that coverage survives — including the A2 reorder, A4 data-loss race, B3 cascade and B6 parser-equivalence checks, all of which are exactly the regressions worth locking in.
+2. **Quality ratchet:** C2 (dead code) → C1 (re-enable lint rules) → C3/C4 (shared compile path and defaults).
+3. **Then the rest of C:** C5–C11, C13 in whatever order suits; C10 (migrations) gates D1.
+4. **Features (D)** only after C3/C10 exist — most D items build on them. (D7 was the exception and has landed.)
