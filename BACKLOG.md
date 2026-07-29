@@ -20,27 +20,16 @@ Drafted 2026-07-06 from a full code review (frontend, backend/data layer, and th
 **Action:** Set `originalContent` to the linked component's content inside `updateSectionFromLinkedComponent`.
 **Acceptance:** Edit a linked component; the section syncs once, is not re-marked dirty on unrelated tree changes, and React DevTools shows no repeated update loop.
 
-### B2 — Standardize Next 15 async `params` in dynamic API routes — [P1] [Sonnet 5] [S]
-**Problem:** `[id]` route handlers type `params` as a plain object though Next 15 supplies a Promise. [src/app/api/prompts/[id]/route.ts:10-14](src/app/api/prompts/[id]/route.ts#L10-L14) awaits it in the body but the catch blocks read `params.id` synchronously (`:41`, `:108`, `:151`) — logging `undefined`. [src/app/api/components/[id]/route.ts:22](src/app/api/components/[id]/route.ts#L22) never awaits at all, which Next flags and will break in a future release.
-**Action:** In every dynamic route: type `params: Promise<{ id: string }>`, `const { id } = await params;` once at the top, and use `id` everywhere including catch blocks.
-**Acceptance:** `npm run build` passes with no `params` warnings; forcing an error in a handler logs the real id.
-**Note:** ✅ **Done in `dc32952`**, pulled forward because A5 could not be verified without it — `next build` failed on this type error, so the production image was unbuildable. Both `[id]` routes now type `params` as a Promise, await it once at the top, and use `id` in their catch blocks. Retained here only so the ID resolves; move it across on the next cleanup pass.
-
 ### B3 — Enable SQLite foreign-key enforcement — [P1] [Sonnet 5] [S]
 **Problem:** `src/lib/db.ts` never runs `PRAGMA foreign_keys = ON` (better-sqlite3 defaults OFF), so every `ON DELETE CASCADE` / `SET NULL` in `scripts/init-db.mjs` is dead. Folder deletes rely on a cascade that never fires; the prompts DELETE route compensates manually.
 **Action:** Add `db.pragma('foreign_keys = ON');` at connection open in `src/lib/db.ts` (next to the existing WAL pragma, ~`:24`). Re-test: deleting a folder cascades to children; deleting the active prompt nulls `app_config.active_prompt_id`.
 **Acceptance:** Delete a folder with children via the API — child rows are gone; existing routes still pass manual smoke tests (no new FK violations on normal flows, e.g. bulk save inserting children before parents must still work — verify insert order or use deferred approach).
 
 ### B4 — Folder expansion state never restored — [P1] [Sonnet 5] [S]
-**Problem:** `GET /api/components` omits `is_expanded` from its SELECT ([src/app/api/components/route.ts:17](src/app/api/components/route.ts#L17)) even though the POST writes it (`:65`); `buildTreeFromApiData` then defaults every folder to collapsed ([src/contexts/TreeContext.tsx:172](src/contexts/TreeContext.tsx#L172)).
-**Action:** Add `is_expanded` to the SELECT and map it (SQLite integer → boolean) in the tree build.
-**Acceptance:** Expand some folders, reload: expansion state is restored.
-
-### B5 — Escape variable names in regex substitution — [P1] [Sonnet 5] [S]
-**Problem:** `replaceVariables` builds `new RegExp("\\{\\{" + variableName + "\\}\\}")` ([src/utils/variableUtils.ts:68](src/utils/variableUtils.ts#L68)); a name containing regex metacharacters (`.`, `(`, `+`, …) breaks or mis-substitutes.
-**Action:** Escape the name (standard `escapeRegExp` helper) or replace via `split("{{" + name + "}}").join(value)`.
-**Acceptance:** A variable named `price ($usd)` substitutes correctly everywhere it appears.
-**Note:** ✅ **Done as part of D7** (see [`BACKLOG-completed.md`](BACKLOG-completed.md)), whose token-scanning rewrite of `replaceVariables` removed the dynamic `RegExp` entirely. Acceptance re-checked against the shipped code: `replaceVariables('Costs {{price ($usd)}} today, {{price ($usd)}} tomorrow.', { 'price ($usd)': '£4' })` substitutes both occurrences. Retained here only so the ID resolves; move it across on the next cleanup pass.
+*Scope narrowed 2026-07-29: the SELECT half landed in `dc32952` as a side effect of A4. The mapping half is still open, so the symptom is unchanged.*
+**Problem:** `GET /api/components` now returns `is_expanded`, but `buildTreeFromApiData` mis-maps it for every non-root folder: [src/contexts/TreeContext.tsx:172](src/contexts/TreeContext.tsx#L172) tests `item.is_expanded === true`, while SQLite yields the number `1` — so the comparison is always false and every folder below the root still loads collapsed. The root folder is handled separately and correctly (`:148` tests `=== 1`).
+**Action:** Map the integer to a boolean at `:172` the way `:148` already does (`=== 1`), or normalize `is_expanded` to a boolean once when the API response is parsed so both call sites agree.
+**Acceptance:** Expand some nested folders, reload: expansion state is restored. Verified against the live API, which returns `is_expanded` as a number (`1`/`0`), not a boolean.
 
 ### B6 — Unify the two markdown parsers — [P1] [Opus 4.8] [L]
 **Problem:** The same markdown file parses differently depending on entry path. Server ingest uses a `Heading:` line regex `^([A-Za-z][A-Za-z ]{0,30}):\s*(.*)$` ([src/utils/markdownParser.ts:27](src/utils/markdownParser.ts#L27)) — prose like `Note: see below` starts a bogus section, and headings > 31 chars or containing digits are silently dropped into body text. The client importer splits on `#` ATX headers with fenced-code awareness ([src/utils/markdownImport.ts:63](src/utils/markdownImport.ts#L63)).
@@ -64,12 +53,6 @@ Drafted 2026-07-06 from a full code review (frontend, backend/data layer, and th
 - Add a request body-size limit and shape validation (e.g. zod) to `ingest` and `settings` POST bodies.
 - Document the trust model (localhost, single user) in README.
 **Acceptance:** Default compose is unreachable from other LAN hosts; ingest rejects wrong/missing secret when configured and oversized bodies with 4xx; README states the model.
-
-### B9 — Compose volume fails on fresh checkout — [P1] [Sonnet 5] [S]
-**Problem:** `docker-compose.yml:29` declares `prompt_builder_data` with `external: true`; a fresh `docker compose up` errors until the operator manually runs `docker volume create prompt_builder_data`. Undocumented.
-**Action:** Make the volume non-external (compose-managed), or keep external and document the create step in README. Prefer non-external unless there's a reason to share the volume.
-**Acceptance:** `docker compose up` succeeds on a machine that has never created the volume; data persists across `down`/`up`.
-**Note:** ✅ **Done in `dc32952`** as part of A5, whose acceptance required a from-scratch `docker compose up --build`. The volume is now compose-managed. Verified with no pre-existing volume (`docker volume ls` was empty, which is exactly why `external: true` failed) and across a full `down`/`up` cycle. Retained here only so the ID resolves; move it across on the next cleanup pass.
 
 ---
 
@@ -181,7 +164,7 @@ Drafted 2026-07-06 from a full code review (frontend, backend/data layer, and th
 
 ## Suggested sequencing for the week
 
-*The whole P0 block (A1–A7) has landed, along with B2, B5 and B9 — see [`BACKLOG-completed.md`](BACKLOG-completed.md). What remains:*
+*Everything completed so far lives in [`BACKLOG-completed.md`](BACKLOG-completed.md) — no item appears in both files. What remains:*
 
 1. **Finish the P1 block:** B1, B4 (small, high-payoff), then B3, then B6/B7 together, then B8.
 2. **Quality ratchet:** C2 → C1 → C3/C4 → C12 (tests lock in the fixes above, and C12 is now overdue — every fix so far has been verified by throwaway scripts that were deleted afterwards).

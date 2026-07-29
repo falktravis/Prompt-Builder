@@ -95,6 +95,38 @@ _Open items remaining: the B, C and D sections of [`BACKLOG.md`](BACKLOG.md)._
 
 ---
 
+### B2 — Standardize Next 15 async `params` in dynamic API routes — [P1] [Sonnet 5] [S]
+**Problem:** `[id]` route handlers type `params` as a plain object though Next 15 supplies a Promise. [src/app/api/prompts/[id]/route.ts:10-14](src/app/api/prompts/[id]/route.ts#L10-L14) awaits it in the body but the catch blocks read `params.id` synchronously (`:41`, `:108`, `:151`) — logging `undefined`. [src/app/api/components/[id]/route.ts:22](src/app/api/components/[id]/route.ts#L22) never awaits at all, which Next flags and will break in a future release.
+**Action:** In every dynamic route: type `params: Promise<{ id: string }>`, `const { id } = await params;` once at the top, and use `id` everywhere including catch blocks.
+**Acceptance:** `npm run build` passes with no `params` warnings; forcing an error in a handler logs the real id.
+**Notes on delivery.** ✅ **Done in `dc32952`**, pulled forward because A5 could not be verified without it — `next build` failed on this type error, so the production image was unbuildable. Both `[id]` routes now type `params` as a Promise, await it once at the top, and use `id` in their catch blocks.
+
+**Completed:** 2026-07-29 · `dc32952`
+
+---
+
+### B5 — Escape variable names in regex substitution — [P1] [Sonnet 5] [S]
+**Problem:** `replaceVariables` builds `new RegExp("\\{\\{" + variableName + "\\}\\}")` ([src/utils/variableUtils.ts:68](src/utils/variableUtils.ts#L68)); a name containing regex metacharacters (`.`, `(`, `+`, …) breaks or mis-substitutes.
+**Action:** Escape the name (standard `escapeRegExp` helper) or replace via `split("{{" + name + "}}").join(value)`.
+**Acceptance:** A variable named `price ($usd)` substitutes correctly everywhere it appears.
+**Notes on delivery.** ✅ **Done as part of D7** (see [`BACKLOG-completed.md`](BACKLOG-completed.md)), whose token-scanning rewrite of `replaceVariables` removed the dynamic `RegExp` entirely. Acceptance re-checked against the shipped code: `replaceVariables('Costs {{price ($usd)}} today, {{price ($usd)}} tomorrow.', { 'price ($usd)': '£4' })` substitutes both occurrences.
+
+**Completed:** 2026-07-29 · `1688707`
+
+---
+
+### B9 — Compose volume fails on fresh checkout — [P1] [Sonnet 5] [S]
+**Problem:** `docker-compose.yml:29` declares `prompt_builder_data` with `external: true`; a fresh `docker compose up` errors until the operator manually runs `docker volume create prompt_builder_data`. Undocumented.
+**Action:** Make the volume non-external (compose-managed), or keep external and document the create step in README. Prefer non-external unless there's a reason to share the volume.
+**Acceptance:** `docker compose up` succeeds on a machine that has never created the volume; data persists across `down`/`up`.
+**Notes on delivery.** ✅ **Done in `dc32952`** as part of A5, whose acceptance required a from-scratch `docker compose up --build`. The volume is now compose-managed. Verified with no pre-existing volume (`docker volume ls` was empty, which is exactly why `external: true` failed) and across a full `down`/`up` cycle.
+
+---
+
+**Completed:** 2026-07-29 · `dc32952`
+
+---
+
 ### D7 — Variable choice lists (`{{a/b/c}}` dropdowns) — [P3] [Opus 4.8] [M]
 *Depends on: nothing. **Absorbs B5.** Self-contained — can land before the C-block.*
 
