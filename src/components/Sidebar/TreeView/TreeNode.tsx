@@ -8,6 +8,7 @@
 import React, { useState } from "react";
 import { FolderType, TreeNode, ComponentType } from "@/types";
 import { getAllComponentsFromFolder } from "@/utils/treeUtils";
+import { getTypeColor } from "@/lib/frameworks";
 import FolderIcon from '@mui/icons-material/Folder';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -95,7 +96,11 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
 
       // Custom drag preview for component
       const dragPreview = document.createElement("div");
-      dragPreview.className = `dragging-component dragging-component-${component.componentType}`;
+      // Colour comes from the frameworks registry, so a component of any type
+      // (including ones added after this code was written) gets its real colour
+      // instead of falling back to nothing
+      dragPreview.className = "dragging-component";
+      dragPreview.style.setProperty("--drag-color", getTypeColor(component.componentType));
       dragPreview.textContent = node.name;
       document.body.appendChild(dragPreview);
       e.dataTransfer.setDragImage(dragPreview, 0, 0);
@@ -123,7 +128,7 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
 
       // Custom drag preview for folder
       const dragPreview = document.createElement("div");
-      dragPreview.className = `dragging-component dragging-component-folder`;
+      dragPreview.className = "dragging-component dragging-component-folder";
       dragPreview.textContent = `${node.name} (${allComponents.length} component${allComponents.length !== 1 ? 's' : ''})`;
       document.body.appendChild(dragPreview);
       e.dataTransfer.setDragImage(dragPreview, 0, 0);

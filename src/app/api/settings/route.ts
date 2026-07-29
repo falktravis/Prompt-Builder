@@ -44,13 +44,34 @@ export async function GET() {
  * POST /api/settings
  * Creates or updates the application settings and active_prompt_id.
  */
+/** Settings are a small JSON blob; anything larger is not a legitimate request */
+const MAX_BODY_BYTES = 200_000;
+
 export async function POST(request: Request) {
     try {
-        const body = await request.json();
+        const declaredLength = Number(request.headers.get('content-length') ?? '0');
+        if (declaredLength > MAX_BODY_BYTES) {
+            return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+        }
+
+        const raw = await request.text();
+        if (raw.length > MAX_BODY_BYTES) {
+            return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+        }
+
+        const body = JSON.parse(raw);
         const { settings, activePromptId } = body;
 
         if (typeof settings === 'undefined' && typeof activePromptId === 'undefined') {
             return NextResponse.json({ error: 'Settings or activePromptId must be provided' }, { status: 400 });
+        }
+
+        if (typeof settings !== 'undefined' && (typeof settings !== 'object' || settings === null || Array.isArray(settings))) {
+            return NextResponse.json({ error: 'settings must be an object' }, { status: 400 });
+        }
+
+        if (activePromptId !== undefined && activePromptId !== null && typeof activePromptId !== 'string') {
+            return NextResponse.json({ error: 'activePromptId must be a string or null' }, { status: 400 });
         }
 
         const currentTimestamp = new Date().toISOString();

@@ -8,13 +8,42 @@ interface IngestRequestBody {
   content?: unknown;
 }
 
+/** Reject oversized payloads before parsing them into memory */
+const MAX_BODY_BYTES = 1_000_000; // 1 MB — far above any realistic prompt file
+const MAX_FILENAME_LENGTH = 255;
+
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as IngestRequestBody;
+    // Optional shared secret. Unset (the localhost default) skips the check;
+    // set, and callers must present it.
+    const expectedSecret = process.env.INGEST_SECRET;
+    if (expectedSecret) {
+      const provided = request.headers.get('x-ingest-secret');
+      if (provided !== expectedSecret) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
+
+    const declaredLength = Number(request.headers.get('content-length') ?? '0');
+    if (declaredLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    }
+
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      // content-length can be absent or wrong; check what actually arrived
+      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    }
+
+    const body = JSON.parse(raw) as IngestRequestBody;
     const { filename, content } = body;
 
     if (typeof filename !== 'string' || filename.trim().length === 0) {
       return NextResponse.json({ error: 'Filename is required' }, { status: 400 });
+    }
+
+    if (filename.length > MAX_FILENAME_LENGTH) {
+      return NextResponse.json({ error: 'Filename is too long' }, { status: 400 });
     }
 
     if (typeof content !== 'string' || content.trim().length === 0) {

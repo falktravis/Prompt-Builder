@@ -38,25 +38,10 @@ main {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
 
-// Variation for different component types when dragging
-.dragging-component-context {
-  border-left: 4px solid colors.$context-color;
-}
-
-.dragging-component-instruction {
-  border-left: 4px solid colors.$instruction-color;
-}
-
-.dragging-component-role {
-  border-left: 4px solid colors.$role-color;
-}
-
-.dragging-component-format {
-  border-left: 4px solid colors.$format-color;
-}
-
-.dragging-component-style {
-  border-left: 4px solid colors.$style-color;
+// Component type colour comes from the frameworks registry via --drag-color,
+// set inline in TreeNode, so new types need no SCSS here
+.dragging-component {
+  border-left: 4px solid var(--drag-color, #{colors.$instruction-color});
 }
 
 .dragging-component-folder {

@@ -10,12 +10,19 @@ services:
     restart: always
 
     ports:
-      - "3000:3000"
+      # Loopback-only by default: the API is unauthenticated, so it must not be
+      # reachable from other hosts on the LAN. To expose it deliberately, change
+      # this to "3000:3000" and set INGEST_SECRET below.
+      - "127.0.0.1:3000:3000"
 
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      # Optional shared secret for POST /api/prompts/ingest. When unset the
+      # check is skipped (convenient for localhost-only use); when set, callers
+      # must send it as the X-Ingest-Secret header.
+      # INGEST_SECRET: change-me
 
     volumes:
       - prompt_builder_data:/app/data

@@ -2,7 +2,7 @@
  * Type definitions for Prompt Builder
  */
 
-import type { SectionTypeValue } from "../lib/frameworks";
+import type { SectionTypeValue } from "../lib/frameworkTypes";
 
 export type { SectionTypeValue };
 

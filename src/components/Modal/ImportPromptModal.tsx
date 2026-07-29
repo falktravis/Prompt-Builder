@@ -164,17 +164,30 @@ const ImportPromptModal: React.FC = () => {
         folderName = `${folderName} (${suffix})`;
       }
 
-      if (root) {
-        setTreeData((prev) =>
-          insertNode(prev, prev[0].id, {
+      const importFolder = {
+        id: uuidv4(),
+        name: folderName,
+        type: "folder" as const,
+        children: components,
+        expanded: true,
+      };
+
+      setTreeData((prev) => {
+        // On a brand-new empty library there is no root to insert into. Create
+        // it rather than skipping the insert — the prompt below always links
+        // its sections to these components, so skipping left every section
+        // pointing at a component that did not exist.
+        if (!prev[0]) {
+          return [{
             id: uuidv4(),
-            name: folderName,
-            type: "folder",
-            children: components,
+            name: "Components",
+            type: "folder" as const,
+            children: [importFolder],
             expanded: true,
-          })
-        );
-      }
+          }];
+        }
+        return insertNode(prev, prev[0].id, importFolder);
+      });
 
       // Prompt sections linked to the new components
       const sections: Section[] = components.map((component) => ({

@@ -59,6 +59,16 @@ Anything wrapped in double braces becomes an editable field in the Variables pan
 
 A `/` only creates a choice list when there are at least two options and none of them are empty, so `{{https://example.com}}` stays a plain free-text variable. Spacing is ignored — `{{ mail / teams }}` and `{{mail/teams}}` are the same variable. Reuse the same variable across sections by repeating the token; with the labelled form, a bare `{{channel}}` elsewhere shares the value. Leaving a variable empty removes the token from the copied prompt.
 
+## Security model 🔒
+
+Prompt Builder is built for **a single user on localhost**. There are no accounts and the API is unauthenticated — anything that can reach port 3000 can read, overwrite or delete your entire library.
+
+- **Docker compose binds to loopback only** (`127.0.0.1:3000:3000`), so the app is not reachable from other machines on your network. Widening this to `3000:3000` exposes an unauthenticated API to the LAN — only do it deliberately.
+- **The ingest endpoint takes an optional shared secret.** Set `INGEST_SECRET` in the environment and `POST /api/prompts/ingest` will require a matching `X-Ingest-Secret` header. Leave it unset and the check is skipped, which is fine for a loopback-only setup. The bundled n8n workflow forwards `$env.INGEST_SECRET` automatically.
+- **Request bodies are capped** (1 MB for ingest, 200 KB for settings) and shape-checked before anything is written.
+
+Running it any other way — exposed to a network, or shared between people — needs authentication in front of it, which this app does not provide.
+
 ## Contribute to Prompt Builder 🤝
 We welcome contributions! Please read our [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on:
 

@@ -90,6 +90,18 @@ type TreeProviderProps = {
   children: ReactNode;
 };
 
+/**
+ * Normalizes the folder-expansion flag coming back from the API.
+ *
+ * SQLite has no boolean type, so `is_expanded` arrives as the number 1 or 0.
+ * Comparing it against `true` (as the tree build used to) is always false,
+ * which silently collapsed every folder on load.
+ */
+const toExpandedBoolean = (value: unknown, fallback: boolean): boolean => {
+  if (value === undefined || value === null) return fallback;
+  return value === 1 || value === true || value === '1';
+};
+
 export const TreeProvider = ({ children }: TreeProviderProps) => {
   const [treeData, setTreeData] = useState<FolderType[]>(INITIAL_TREE_DATA);
   const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
@@ -149,7 +161,7 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
   // Function to transform flat list from API to tree structure
   // This assumes the API returns a flat list with parent_id references.
   // If the API returns a nested structure, this will need to be adjusted.
-  const buildTreeFromApiData = useCallback((apiItems: (Omit<ComponentType, 'type'> & { item_type: 'component', parent_id: string | null, component_type: ComponentType['componentType'] } | Omit<FolderType, 'type' | 'children' | 'expanded'> & { item_type: 'folder', parent_id: string | null, is_expanded?: boolean })[]): FolderType[] => {
+  const buildTreeFromApiData = useCallback((apiItems: (Omit<ComponentType, 'type'> & { item_type: 'component', parent_id: string | null, component_type: ComponentType['componentType'] } | Omit<FolderType, 'type' | 'children' | 'expanded'> & { item_type: 'folder', parent_id: string | null, is_expanded?: number | boolean | null })[]): FolderType[] => {
     // First, check if we have a root "Components" folder in the API data
     const rootFolderFromApi = apiItems.find(item => 
       item.item_type === 'folder' && 
@@ -167,8 +179,8 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
         name: "Components",
         type: "folder",
         children: [],
-        expanded: rootFolderFromApi ? 
-          (rootFolderFromApi as any).is_expanded !== undefined ? (rootFolderFromApi as any).is_expanded === 1 : true 
+        expanded: rootFolderFromApi
+          ? toExpandedBoolean((rootFolderFromApi as any).is_expanded, true)
           : true,
     };
 
@@ -192,7 +204,7 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
                 name: item.name,
                 type: "folder",
                 children: [],
-                expanded: item.is_expanded !== undefined ? item.is_expanded === true : false,
+                expanded: toExpandedBoolean(item.is_expanded, false),
                 parent_id: item.parent_id,
             };
         } else { // component

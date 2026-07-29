@@ -491,7 +491,12 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
               type: component.componentType || s.type, // Corrected: componentType
               linkedComponentId: component.id, // Set linkedComponentId
               name: component.name, // Typically, you'd also update the section name
-              dirty: true,
+              // Record what we synced from. The Section effect re-syncs whenever
+              // linkedComponent.content !== section.originalContent; without this
+              // the comparison stayed true forever, re-firing on every treeData
+              // change and leaving the section permanently dirty.
+              originalContent: component.content || '',
+              dirty: false,
             }
           : s
       )

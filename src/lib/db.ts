@@ -22,6 +22,10 @@ try {
   dbInstance = new Database(dbPath);
   // Optional: Enable WAL mode for better concurrency
   dbInstance.pragma('journal_mode = WAL');
+  // better-sqlite3 leaves foreign keys OFF by default, which made every
+  // ON DELETE CASCADE / SET NULL in the schema dead. Folder deletes relied on a
+  // cascade that never fired.
+  dbInstance.pragma('foreign_keys = ON');
 } catch (error) {
   console.error("Failed to connect to SQLite database:", error);
   // Handle error appropriately, perhaps by exiting or using a fallback

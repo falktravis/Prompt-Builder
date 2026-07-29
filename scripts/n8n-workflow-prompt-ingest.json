@@ -77,6 +77,16 @@
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:3000/api/prompts/ingest",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Ingest-Secret",
+              "value": "={{ $env.INGEST_SECRET ?? '' }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.body ?? $json }}",
