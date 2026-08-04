@@ -5,7 +5,8 @@
  */
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db'; // SQLite database instance
-import { Prompt } from '@/types'; // Assuming Prompt type is defined
+import { promptUpdateSchema, describeIssues } from '@/types/schemas';
+import type { PromptRow } from '@/lib/dbRows';
 
 interface RouteParams {
     // Next 15 supplies params as a Promise
@@ -26,7 +27,7 @@ export async function GET(request: Request, { params }: RouteParams) {
             SELECT id, name, sections, COALESCE(variables, '{}') as variables, num, created_at, updated_at 
             FROM prompts WHERE id = ?
         `);
-        const promptRaw = stmt.get(id) as any;
+        const promptRaw = stmt.get(id) as PromptRow | undefined;
 
         if (promptRaw) {
             const prompt = {
@@ -53,7 +54,15 @@ export async function PUT(request: Request, { params }: RouteParams) {
     try {
 
         const body = await request.json();
-        const { name, sections, variables, num } = body as Partial<Prompt>;
+
+        const parsed = promptUpdateSchema.safeParse(body);
+        if (!parsed.success) {
+            return NextResponse.json(
+                { error: `Invalid prompt: ${describeIssues(parsed.error)}` },
+                { status: 400 }
+            );
+        }
+        const { name, sections, variables, num } = parsed.data;
 
         // Check if the prompt exists
         const checkStmt = db.prepare('SELECT id FROM prompts WHERE id = ?');
@@ -90,7 +99,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
             SELECT id, name, sections, COALESCE(variables, '{}') as variables, num, created_at, updated_at 
             FROM prompts WHERE id = ?
         `);
-        const updatedPromptRaw = updatedPromptStmt.get(id) as any;
+        const updatedPromptRaw = updatedPromptStmt.get(id) as PromptRow | undefined;
         
         if (!updatedPromptRaw) {
             // Should not happen if update was successful and ID is correct
@@ -100,8 +109,8 @@ export async function PUT(request: Request, { params }: RouteParams) {
         
         return NextResponse.json({ 
             ...updatedPromptRaw, 
-            sections: JSON.parse(updatedPromptRaw.sections),
-            variables: JSON.parse(updatedPromptRaw.variables),
+            sections: updatedPromptRaw.sections ? JSON.parse(updatedPromptRaw.sections) : [],
+            variables: updatedPromptRaw.variables ? JSON.parse(updatedPromptRaw.variables) : {},
         });
 
     } catch (error) {

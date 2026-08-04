@@ -3,13 +3,16 @@
  * Manages the component and folder tree structure
  */
 
-import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react";
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useMemo, useRef } from "react";
 import { TreeNode, FolderType, ComponentType } from "../types";
+import type { ComponentLibraryRow } from "../lib/dbRows";
+import { resolveSectionType } from "../lib/frameworkTypes";
 import { v4 as uuidv4 } from 'uuid';
 // import { supabase } from '../lib/supabaseClient'; // REMOVED
 // import { useAuth } from './AuthContext'; // REMOVED
 import { useAppContext } from './AppContext';
-import { parseLoadedData } from "../utils/fileUtils"; 
+import { useToast } from './ToastContext';
+import { parseLoadedData } from "../utils/fileUtils";
 
 import { 
   insertNode, 
@@ -125,8 +128,15 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
   const [isComponentModalOpen, setComponentModalOpen] = useState(false);
   const [componentBeingEdited, setComponentBeingEdited] = useState<ComponentType | null>(null);
   const { appInitialized } = useAppContext();
-  // const { user } = useAuth(); // REMOVED
+  const { showToast } = useToast();
   const [isTreeLoading, setIsTreeLoading] = useState<boolean>(true);
+
+  // The tree save debouncer is created once and must keep a stable identity, so
+  // it reaches the toast through a ref rather than closing over it
+  const showToastRef = useRef(showToast);
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
   const treeDataRef = React.useRef(treeData);
   useEffect(() => {
@@ -161,11 +171,11 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
   // Function to transform flat list from API to tree structure
   // This assumes the API returns a flat list with parent_id references.
   // If the API returns a nested structure, this will need to be adjusted.
-  const buildTreeFromApiData = useCallback((apiItems: (Omit<ComponentType, 'type'> & { item_type: 'component', parent_id: string | null, component_type: ComponentType['componentType'] } | Omit<FolderType, 'type' | 'children' | 'expanded'> & { item_type: 'folder', parent_id: string | null, is_expanded?: number | boolean | null })[]): FolderType[] => {
+  const buildTreeFromApiData = useCallback((apiItems: ComponentLibraryRow[]): FolderType[] => {
     // First, check if we have a root "Components" folder in the API data
-    const rootFolderFromApi = apiItems.find(item => 
-      item.item_type === 'folder' && 
-      item.name === "Components" && 
+    const rootFolderFromApi = apiItems.find(item =>
+      item.item_type === 'folder' &&
+      item.name === "Components" &&
       item.parent_id === null
     );
 
@@ -180,7 +190,7 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
         type: "folder",
         children: [],
         expanded: rootFolderFromApi
-          ? toExpandedBoolean((rootFolderFromApi as any).is_expanded, true)
+          ? toExpandedBoolean(rootFolderFromApi.is_expanded, true)
           : true,
     };
 
@@ -212,8 +222,10 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
                 id: item.id,
                 name: item.name,
                 type: "component",
-                content: (item as any).content, // Cast needed due to Omit
-                componentType: item.component_type,
+                content: item.content ?? '',
+                // A row written before a type was renamed would otherwise put an
+                // unknown string into a typed field
+                componentType: resolveSectionType(item.component_type ?? undefined),
                 parent_id: item.parent_id,
             };
         }
@@ -235,11 +247,13 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
     
     // Return the single root folder as our tree
     return [rootFolder];
-  }, [INITIAL_TREE_DATA_ROOT_ID]);
+  }, []);
 
 
-  // Debounced function to save the entire tree to the API
-  const saveTreeToApi = useCallback(debounce(async (currentTreeData: FolderType[]) => {
+  // Debounced function to save the entire tree to the API.
+  // Created once via useMemo, not useCallback(debounce(...)): re-creating the
+  // debouncer would drop whatever save is sitting in its timer.
+  const saveTreeToApi = useMemo(() => debounce(async (currentTreeData: FolderType[]) => {
     console.log('[TreeContext] Attempting to save tree to API');
     try {
       // We need to decide on the API endpoint and payload structure.
@@ -262,22 +276,22 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
         }),
       });
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         console.error('Failed to save tree to API:', errorData.error || response.statusText);
-        // Consider error handling/reverting optimistic updates if necessary
+        showToastRef.current(
+          `Could not save the component library: ${errorData.error || response.statusText}`
+        );
       } else {
         console.log('[TreeContext] Tree data successfully saved to API.');
-        // Optionally, re-fetch or update state with response if API modifies data
-        const savedTree = await response.json();
-        // If API returns the saved tree (potentially with new IDs or timestamps), update state
-        // This might cause a loop if not handled carefully with useEffect dependencies
-        // For now, assume optimistic updates are sufficient.
-        // setTreeData(savedTree); // Be cautious with this
+        // The response carries the full library (including rows this client did
+        // not know about), but adopting it here would fight the optimistic
+        // update mid-edit. Reconciliation happens on the next load instead.
       }
     } catch (error) {
       console.error('[TreeContext] Error saving tree to API:', error);
+      showToastRef.current('Could not save the component library. Check that the server is running.');
     }
-  }, 2500), []);
+  }, 2500), [rememberNodeIds]);
 
 
   useEffect(() => {
@@ -343,7 +357,7 @@ export const TreeProvider = ({ children }: TreeProviderProps) => {
     };
 
     loadInitialTreeData();
-  }, [appInitialized, fetchAndParseStarterKit, saveTreeToApi, normalizeExpansionState, buildTreeFromApiData, INITIAL_TREE_DATA_ROOT_ID]); 
+  }, [appInitialized, fetchAndParseStarterKit, saveTreeToApi, buildTreeFromApiData]);
 
   // Effect to save tree data to API when it changes
   useEffect(() => {

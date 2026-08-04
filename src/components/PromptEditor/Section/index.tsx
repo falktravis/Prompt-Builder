@@ -5,8 +5,8 @@
  * Individual section within a prompt
  */
 
-import React, { useState, useEffect, useRef } from "react";
-import { Section as SectionType, ComponentType } from "@/types";
+import React, { useState, useEffect } from "react";
+import { Section as SectionType, ComponentType, TreeNode as TreeNodeType } from "@/types";
 import { usePromptContext } from "@/contexts/PromptContext";
 import { useTreeContext } from "@/contexts/TreeContext";
 import SectionHeader from "./SectionHeader";
@@ -22,18 +22,18 @@ interface SectionProps {
   index: number; // Added: index of the section
 }
 
-const findComponentById = (treeData: any[], id: string): ComponentType | null => {
+const findComponentById = (treeData: TreeNodeType[], id: string): ComponentType | null => {
   for (const node of treeData) {
     if (node.id === id && node.type === "component") {
-      return node as ComponentType;
+      return node;
     }
-    
+
     if (node.type === "folder" && node.children) {
       const found = findComponentById(node.children, id);
       if (found) return found;
     }
   }
-  
+
   return null;
 };
 
@@ -51,7 +51,6 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
   
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isSaveModalOpen, setSaveModalOpen] = useState(false);
-  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   // Saving as a new library component: the section then tracks the new
   // component, leaving the original untouched at its previous wording
@@ -75,13 +74,7 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
         updateSectionFromLinkedComponent(promptId, section.id, linkedComponent);
       }
     }
-  }, [treeData, section.linkedComponentId, section.originalContent, section.type, section.name, promptId, updateSectionFromLinkedComponent]);
-
-  const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    updateSection(promptId, section.id, { 
-      content: e.target.value
-    });
-  };
+  }, [treeData, section.id, section.linkedComponentId, section.originalContent, section.type, section.name, promptId, updateSectionFromLinkedComponent]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -191,17 +184,12 @@ const Section: React.FC<SectionProps> = ({ section, promptId, nameInputRefCallba
           onDragLeave={handleDragLeave}
         >
           <HighlightedTextarea
-            ref={textAreaRef}
             value={section.content}
-            onChange={(value) => {
-              handleContentChange({ target: { value } } as React.ChangeEvent<HTMLTextAreaElement>);
-            }}
+            onChange={(value) => updateSection(promptId, section.id, { content: value })}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             placeholder="Section content..."
             className="section-input"
-            autosize={true}
-            isOpen={section.open}
           />
           
           {section.linkedComponentId ? (

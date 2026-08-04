@@ -9,38 +9,44 @@ import React, { useState, useEffect } from "react";
 import ModalBase from "./ModalBase";
 import { useAppContext } from "../../contexts/AppContext";
 import Switch from "@mui/material/Switch";
-import { SectionTypeValue } from "../../lib/frameworks";
+import { Settings } from "@/types";
+import { DEFAULT_SYSTEM_PROMPT } from "@/lib/defaults";
+
+/**
+ * Only the settings this form actually edits. It used to mirror the whole
+ * Settings object, including four fields (autoSave, defaultPromptName,
+ * defaultSectionType, theme) that had no control — they were read in and
+ * written back unchanged, which read as if the form owned them.
+ * `updateSettings` merges, so leaving them out leaves them alone.
+ */
+type SettingsFormData = Pick<Settings, "markdownPromptingEnabled" | "systemPrompt">;
 
 const SettingsModal: React.FC = () => {
-  const { 
+  const {
     settings,
     updateSettings,
     isSettingsModalOpen,
     setSettingsModalOpen
   } = useAppContext();
 
-  const [formData, setFormData] = useState({
-    autoSave: true,
-    defaultPromptName: "",
-    defaultSectionType: "instruction" as SectionTypeValue,
-    theme: "dark" as "dark" | "light",
+  const [formData, setFormData] = useState<SettingsFormData>({
     markdownPromptingEnabled: false,
-    systemPrompt: ""
+    systemPrompt: "",
   });
 
   // Update form data when settings change or modal opens
   useEffect(() => {
     if (isSettingsModalOpen) {
-      setFormData({ ...settings });
+      setFormData({
+        markdownPromptingEnabled: settings.markdownPromptingEnabled,
+        systemPrompt: settings.systemPrompt,
+      });
     }
   }, [settings, isSettingsModalOpen]);
 
   // Reset system prompt to default
   const handleResetSystemPrompt = () => {
-    setFormData(prev => ({
-      ...prev,
-      systemPrompt: "# Prompt Structure/System Guide\n\nThis document outlines a structured request format for the following prompt. Each section of the prompt is clearly marked with a markdown heading that indicates both the section type and title.\n\n## Section Types\n\n### **Role** \nDefines the expertise, perspective, or character you will adopt. You will embody this role completely while processing and responding to the prompt.\n\n### **Context** \nProvides essential background information and situational details needed for you to understand the task. All context is critical for generating an appropriate response.\n\n### **Instructions** \nSpecifies the exact deliverables and actions required. This section defines success criteria and should be followed precisely.\n\n### **Style** \nEstablishes guidelines for your style in formulating a response. Your response should consistently adhere to these stylistic guidelines.\n\n### **Format** \nDetails the structural requirements for the output, including organization, layout, and presentation specifications.\n\n## Implementation\n\n- Each section begins with a level-1 markdown heading: `# [Type]: [Title]`\n- You will thoroughly process all sections before producing a response\n- You must prioritize following instructions precisely while maintaining the specified role, context awareness, style, and format\n\nWhat follows is the prompt using the outlined system and formatting."
-    }));
+    setFormData(prev => ({ ...prev, systemPrompt: DEFAULT_SYSTEM_PROMPT }));
   };
 
   // Submit handler

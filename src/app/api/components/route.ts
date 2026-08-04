@@ -6,7 +6,10 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db'; // SQLite database instance
 import { v4 as uuidv4 } from 'uuid';
-import { FolderType, ComponentType, TreeNode } from '@/types'; // Added TreeNode
+import { FolderType, TreeNode } from '@/types'; // Added TreeNode
+import { treeNodeSchema, describeIssues } from '@/types/schemas';
+import type { ComponentLibraryRow } from '@/lib/dbRows';
+import { z } from 'zod';
 
 /**
  * GET /api/components
@@ -15,7 +18,7 @@ import { FolderType, ComponentType, TreeNode } from '@/types'; // Added TreeNode
 export async function GET() {
     try {
         const stmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library');
-        const components = stmt.all() as (FolderType | ComponentType)[];
+        const components = stmt.all() as ComponentLibraryRow[];
         return NextResponse.json(components);
     } catch (error) {
         console.error('Error fetching components:', error);
@@ -52,6 +55,29 @@ export async function POST(request: Request) {
             );
         }
 
+        // Validate every node up front. The schema mirrors the table's CHECK
+        // constraint, so a bad node is reported by name here instead of aborting
+        // the transaction halfway through with an opaque SQLite error.
+        const validation = z.array(treeNodeSchema).safeParse(treeData);
+        if (!validation.success) {
+            const firstIndexPath = validation.error.issues[0]?.path ?? [];
+            const offendingNode = firstIndexPath.reduce<unknown>(
+                (node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[String(key)] : undefined),
+                treeData as unknown
+            );
+            const offendingName =
+                offendingNode && typeof offendingNode === 'object' && 'name' in (offendingNode as object)
+                    ? String((offendingNode as { name: unknown }).name)
+                    : undefined;
+
+            return NextResponse.json(
+                {
+                    error: `Invalid component library${offendingName ? ` at "${offendingName}"` : ''}: ${describeIssues(validation.error)}`,
+                },
+                { status: 400 }
+            );
+        }
+
         const knownIds: string[] | null = Array.isArray(body?.knownIds)
             ? body.knownIds.filter((id: unknown): id is string => typeof id === 'string')
             : null;
@@ -60,7 +86,8 @@ export async function POST(request: Request) {
             console.warn('[api/components] No knownIds supplied; skipping deletions for this save.');
         }
 
-        const itemsToUpsert: any[] = [];
+        // Same columns as the table, in the stored form (0/1 rather than boolean)
+        const itemsToUpsert: ComponentLibraryRow[] = [];
         const currentTimestamp = new Date().toISOString();
 
         // Recursive function to flatten the tree and prepare items for upsert.
@@ -68,28 +95,33 @@ export async function POST(request: Request) {
         // valid once foreign keys are enforced.
         const flattenTree = (nodes: TreeNode[], parentId: string | null) => {
             nodes.forEach(node => {
-                const item: any = {
+                const base = {
                     id: node.id || uuidv4(), // Ensure ID exists, generate if not (should be provided by client)
                     parent_id: parentId,
                     name: node.name,
-                    item_type: node.type,
                     created_at: currentTimestamp, // Only applied on insert; existing rows keep theirs
                     updated_at: currentTimestamp,
                 };
 
                 if (node.type === 'folder') {
-                    item.content = null;
-                    item.component_type = null;
-                    item.is_expanded = node.expanded !== undefined ? (node.expanded ? 1 : 0) : 0; // SQLite stores boolean as 0 or 1
-                    itemsToUpsert.push(item);
+                    itemsToUpsert.push({
+                        ...base,
+                        item_type: 'folder',
+                        content: null,
+                        component_type: null,
+                        is_expanded: node.expanded ? 1 : 0, // SQLite stores boolean as 0 or 1
+                    });
                     if (node.children && node.children.length > 0) {
-                        flattenTree(node.children, item.id);
+                        flattenTree(node.children, base.id);
                     }
                 } else if (node.type === 'component') {
-                    item.content = node.content;
-                    item.component_type = node.componentType;
-                    item.is_expanded = null; // Components are not expandable
-                    itemsToUpsert.push(item);
+                    itemsToUpsert.push({
+                        ...base,
+                        item_type: 'component',
+                        content: node.content,
+                        component_type: node.componentType,
+                        is_expanded: null, // Components are not expandable
+                    });
                 }
             });
         };

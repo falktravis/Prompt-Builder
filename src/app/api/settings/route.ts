@@ -5,17 +5,10 @@
  */
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db'; // SQLite database instance
-import { Settings } from '@/types'; // Assuming Settings type is defined
-
-// Default settings - consider moving to a shared constants file if used elsewhere
-const DEFAULT_SETTINGS: Settings = {
-    autoSave: true,
-    defaultPromptName: "New Prompt",
-    defaultSectionType: "instruction",
-    theme: "dark",
-    markdownPromptingEnabled: false,
-    systemPrompt: "# Prompt Structure/System Guide...", // Keep it concise or load from a file if very long
-};
+// Shared with the client so a fresh database's defaults match the ones the UI
+// would have shown — the server used to carry its own truncated copy
+import { DEFAULT_SETTINGS } from '@/lib/defaults';
+import { settingsSchema, describeIssues } from '@/types/schemas';
 
 /**
  * GET /api/settings
@@ -66,8 +59,16 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Settings or activePromptId must be provided' }, { status: 400 });
         }
 
-        if (typeof settings !== 'undefined' && (typeof settings !== 'object' || settings === null || Array.isArray(settings))) {
-            return NextResponse.json({ error: 'settings must be an object' }, { status: 400 });
+        if (typeof settings !== 'undefined') {
+            // Full shape validation, not just "is an object" — settings_json is
+            // stored opaquely, so a wrong shape would only surface on read
+            const parsedSettings = settingsSchema.safeParse(settings);
+            if (!parsedSettings.success) {
+                return NextResponse.json(
+                    { error: `Invalid settings: ${describeIssues(parsedSettings.error)}` },
+                    { status: 400 }
+                );
+            }
         }
 
         if (activePromptId !== undefined && activePromptId !== null && typeof activePromptId !== 'string') {

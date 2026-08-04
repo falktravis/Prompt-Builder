@@ -1,7 +1,7 @@
 'use client' // Error boundaries must be Client Components
- 
+
 import { useEffect } from 'react'
- 
+
 export default function Error({
   error,
   reset,
@@ -10,19 +10,19 @@ export default function Error({
   reset: () => void
 }) {
   useEffect(() => {
-    // Log the error to an error reporting service
     console.error(error)
   }, [error])
- 
+
   return (
-    <div>
-      <h2>Something went wrong!</h2>
-      <button
-        onClick={
-          // Attempt to recover by trying to re-render the segment
-          () => reset()
-        }
-      >
+    <div className="route-status route-status--error" role="alert">
+      <h2 className="route-status__title">Something went wrong</h2>
+      <p className="route-status__message">
+        Prompt Builder could not render this page. Your prompts are stored on the server and are
+        unaffected.
+      </p>
+      {/* The digest is the only handle on the server-side stack trace, so surface it */}
+      {error.digest && <p className="route-status__detail">Reference: {error.digest}</p>}
+      <button className="route-status__action" onClick={() => reset()}>
         Try again
       </button>
     </div>

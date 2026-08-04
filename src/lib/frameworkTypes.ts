@@ -56,6 +56,22 @@ export const ALL_TYPE_VALUES = Object.keys(SECTION_TYPE_META) as SectionTypeValu
 export const isValidSectionType = (value: unknown): value is SectionTypeValue =>
   typeof value === "string" && value in SECTION_TYPE_META;
 
+/** Normalizes any stored type value to a known one, falling back to the default */
+export const resolveSectionType = (value: string | undefined): SectionTypeValue =>
+  isValidSectionType(value) ? value : DEFAULT_TYPE;
+
+/**
+ * Display label for a section type. Lives here rather than in `frameworks.ts`
+ * so the prompt compiler — used by server code and by tests — can format
+ * headings without pulling in MUI icons.
+ */
+export const getTypeLabel = (value: string | undefined): string =>
+  SECTION_TYPE_META[resolveSectionType(value)].label;
+
+/** Brand colour for a section type; see `getTypeLabel` for why it lives here */
+export const getTypeColor = (value: string | undefined): string =>
+  SECTION_TYPE_META[resolveSectionType(value)].color;
+
 export const getFramework = (id: string): Framework =>
   FRAMEWORKS.find((framework) => framework.id === id) ?? FRAMEWORKS[0];
 

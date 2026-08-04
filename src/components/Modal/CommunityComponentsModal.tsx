@@ -30,37 +30,36 @@ interface LibraryFile {
   importStatus: 'idle' | 'importing' | 'imported' | 'error';
 }
 
-const CommunityComponentsModal: React.FC = () => {
-  const { isCommunityModalOpen, setCommunityModalOpen } = useAppContext();
-  const { treeData, setTreeData } = useTreeContext(); // treeData is FolderType[]
-  const [libraryFiles, setLibraryFiles] = useState<LibraryFile[]>([]);
-  const [manifestError, setManifestError] = useState<string | null>(null);
+const validComponentTypes: string[] = ALL_TYPE_VALUES;
 
-  const validComponentTypes: string[] = ALL_TYPE_VALUES;
+// The two helpers below live outside the component: they close over nothing
+// stateful, and being redefined on every render made them unusable as hook
+// dependencies (which is what the exhaustive-deps warnings here were about).
 
-  // Helper function to assign new UUIDs to library nodes
-  const processNodeForLibrary = (node: any): FolderType | ComponentType => {
-    if (!node || typeof node !== 'object' || !node.type || typeof node.name !== 'string') {
-      console.error(`[CommunityModal|processNodeForLibrary] Invalid node structure. Node data:`, node);
-      const name = (node && typeof node.name === 'string') ? node.name : 'Unnamed Node';
+// Helper function to assign new UUIDs to library nodes.
+// Input is JSON fetched from disk, so nothing about its shape is guaranteed.
+const processNodeForLibrary = (rawNode: unknown): FolderType | ComponentType => {
+    const node = (rawNode && typeof rawNode === 'object' ? rawNode : {}) as Record<string, unknown>;
+
+    if (!rawNode || typeof rawNode !== 'object' || !node.type || typeof node.name !== 'string') {
+      console.error(`[CommunityModal|processNodeForLibrary] Invalid node structure. Node data:`, rawNode);
+      const name = typeof node.name === 'string' ? node.name : 'Unnamed Node';
       throw new Error(`Invalid node structure for "${name}": Missing type, or node is not an object.`);
     }
 
     const newId = uuidv4();
 
     if (node.type === 'folder') {
-      if (!Array.isArray(node.children)) {
-        node.children = [];
-      }
+      const children = Array.isArray(node.children) ? node.children : [];
       return {
         id: newId,
         name: node.name,
         type: "folder",
-        children: node.children.map((child: any) => processNodeForLibrary(child)),
+        children: children.map((child) => processNodeForLibrary(child)),
       } as FolderType;
     } else if (node.type === 'component') {
       const content = typeof node.content === 'string' ? node.content : "";
-      let componentType = node.componentType;
+      let componentType = node.componentType as string;
       if (!validComponentTypes.includes(componentType)) {
         componentType = "context";
       }
@@ -77,59 +76,26 @@ const CommunityComponentsModal: React.FC = () => {
     }
   };
 
-  // Updated parser for library files to assign string UUIDs
-  const parseLibraryFileData = (data: any): FolderType[] => {
-    if (Array.isArray(data)) {
-      try {
-        // Process each root node (expected to be a folder)
-        return data.map(item => processNodeForLibrary(item) as FolderType);
-      } catch (error) {
-        console.error('[CommunityModal|parseLibraryFileData] Error processing library data:', error);
-        throw new Error(`Failed to parse library file: ${(error as Error).message}`);
-      }
+// Updated parser for library files to assign string UUIDs
+const parseLibraryFileData = (data: unknown): FolderType[] => {
+  if (Array.isArray(data)) {
+    try {
+      // Process each root node (expected to be a folder)
+      return data.map(item => processNodeForLibrary(item) as FolderType);
+    } catch (error) {
+      console.error('[CommunityModal|parseLibraryFileData] Error processing library data:', error);
+      throw new Error(`Failed to parse library file: ${(error as Error).message}`);
     }
-    console.error('[CommunityModal|parseLibraryFileData] Invalid library file format. Expected an array. Data:', data);
-    throw new Error('Invalid library file format. Expected an array of folders.');
-  };
+  }
+  console.error('[CommunityModal|parseLibraryFileData] Invalid library file format. Expected an array. Data:', data);
+  throw new Error('Invalid library file format. Expected an array of folders.');
+};
 
-  useEffect(() => {
-    if (isCommunityModalOpen) {
-      const fetchManifestAndContents = async () => {
-        try {
-          const manifestUrl = getResourceURL('library/library-manifest.json');
-          const response = await fetch(manifestUrl);
-          if (!response.ok) {
-            throw new Error(`Failed to load library manifest: ${response.statusText}`);
-          }
-          const fileNames = await response.json();
-          if (!Array.isArray(fileNames)) {
-            throw new Error('Library manifest is not a valid JSON array.');
-          }
-          // Initialize files with isLoading true for content fetching
-          const initialFiles = fileNames.map(name => ({
-            name,
-            content: null,
-            error: null,
-            isLoading: true, // Set to true initially as we will fetch content immediately
-            importStatus: 'idle' as 'idle' | 'importing' | 'imported' | 'error',
-          }));
-          setLibraryFiles(initialFiles);
-          setManifestError(null);
-
-          // Fetch content for all files
-          fileNames.forEach(fileName => {
-            fetchLibraryFileContent(fileName, true); // Pass a flag to indicate initial mass fetch
-          });
-
-        } catch (err) {
-          console.error('Error fetching library manifest or initial contents:', err);
-          setManifestError((err as Error).message);
-          setLibraryFiles([]);
-        }
-      };
-      fetchManifestAndContents();
-    }
-  }, [isCommunityModalOpen]);
+const CommunityComponentsModal: React.FC = () => {
+  const { isCommunityModalOpen, setCommunityModalOpen } = useAppContext();
+  const { setTreeData } = useTreeContext(); // treeData is FolderType[]
+  const [libraryFiles, setLibraryFiles] = useState<LibraryFile[]>([]);
+  const [manifestError, setManifestError] = useState<string | null>(null);
 
   const fetchLibraryFileContent = useCallback(async (fileName: string, isInitialFetch: boolean = false) => {
     // If not an initial fetch, set loading state for just this file.
@@ -157,6 +123,46 @@ const CommunityComponentsModal: React.FC = () => {
       );
     }
   }, []);
+
+  // Declared after fetchLibraryFileContent so it can be a real dependency
+  useEffect(() => {
+    if (!isCommunityModalOpen) return;
+
+    const fetchManifestAndContents = async () => {
+      try {
+        const manifestUrl = getResourceURL('library/library-manifest.json');
+        const response = await fetch(manifestUrl);
+        if (!response.ok) {
+          throw new Error(`Failed to load library manifest: ${response.statusText}`);
+        }
+        const fileNames = await response.json();
+        if (!Array.isArray(fileNames)) {
+          throw new Error('Library manifest is not a valid JSON array.');
+        }
+        // Initialize files with isLoading true for content fetching
+        const initialFiles: LibraryFile[] = fileNames.map(name => ({
+          name,
+          content: null,
+          error: null,
+          isLoading: true, // Set to true initially as we will fetch content immediately
+          importStatus: 'idle',
+        }));
+        setLibraryFiles(initialFiles);
+        setManifestError(null);
+
+        // Fetch content for all files
+        fileNames.forEach(fileName => {
+          fetchLibraryFileContent(fileName, true); // Pass a flag to indicate initial mass fetch
+        });
+
+      } catch (err) {
+        console.error('Error fetching library manifest or initial contents:', err);
+        setManifestError((err as Error).message);
+        setLibraryFiles([]);
+      }
+    };
+    fetchManifestAndContents();
+  }, [isCommunityModalOpen, fetchLibraryFileContent]);
 
   const handleImport = useCallback(async (fileName: string) => {
     const fileToImport = libraryFiles.find(f => f.name === fileName);
@@ -205,7 +211,7 @@ const CommunityComponentsModal: React.FC = () => {
         prevFiles.map(f => (f.name === fileName ? { ...f, importStatus: 'error', error: (err as Error).message } : f))
       );
     }
-  }, [libraryFiles, setTreeData, treeData]);
+  }, [libraryFiles, setTreeData]);
 
   return (
     <ModalBase

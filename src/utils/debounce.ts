@@ -1,5 +1,12 @@
 // src/utils/debounce.ts
-export function debounce<F extends (...args: any[]) => any>(func: F, waitFor: number) {
+
+/**
+ * Any function these helpers can wrap. `unknown[]` rather than `any[]` so the
+ * argument types still flow through `Parameters<F>` at each call site.
+ */
+type AnyFunction = (...args: never[]) => unknown;
+
+export function debounce<F extends AnyFunction>(func: F, waitFor: number) {
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
   const debounced = (...args: Parameters<F>) => {
@@ -32,7 +39,7 @@ export function debounce<F extends (...args: any[]) => any>(func: F, waitFor: nu
  * @param waitFor - Quiet period in ms before a key's call runs
  * @param keyOf - Derives the timer key from the call arguments
  */
-export function debounceByKey<F extends (...args: any[]) => any>(
+export function debounceByKey<F extends AnyFunction>(
   func: F,
   waitFor: number,
   keyOf: (...args: Parameters<F>) => string

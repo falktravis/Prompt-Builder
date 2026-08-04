@@ -44,6 +44,11 @@ export {
   getFrameworkForType,
   suggestSectionType,
   normalizeHeader,
+  resolveSectionType,
+  // Label/colour lookups are defined in the pure module so server code and the
+  // prompt compiler can use them; re-exported here so client imports are unchanged
+  getTypeLabel,
+  getTypeColor,
   TYPE_LOOKUP,
 } from "./frameworkTypes";
 export type { Framework, FrameworkId, SectionTypeValue } from "./frameworkTypes";
@@ -81,9 +86,6 @@ export const SECTION_TYPES = Object.fromEntries(
   ])
 ) as Record<SectionTypeValue, SectionTypeMeta>;
 
+/** Type metadata including the MUI icon; label/colour alone come from `frameworkTypes` */
 export const getTypeMeta = (value: string | undefined): SectionTypeMeta =>
   SECTION_TYPES[value && isValidSectionType(value) ? value : DEFAULT_TYPE];
-
-export const getTypeLabel = (value: string | undefined): string => getTypeMeta(value).label;
-
-export const getTypeColor = (value: string | undefined): string => getTypeMeta(value).color;

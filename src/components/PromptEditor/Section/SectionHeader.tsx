@@ -43,12 +43,15 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
   const editZoneRef = useRef<HTMLDivElement>(null); // Ref for the section-edit div
   const headerInfoRef = useRef<HTMLDivElement>(null); // Ref for the section-info div
 
-  // Effect to manage the nameInputRef callback
+  // Effect to manage the nameInputRef callback.
+  // `isEditing` stands in for "the input has mounted or unmounted" — reading
+  // nameInputRef.current as a dependency does not work, because mutating a ref
+  // does not re-render.
   useEffect(() => {
     if (nameInputRefCallback) {
       nameInputRefCallback(nameInputRef.current);
     }
-  }, [nameInputRefCallback, nameInputRef.current]);
+  }, [nameInputRefCallback, isEditing]);
 
   // Effect to handle initial editing state based on section.editingHeader
   useEffect(() => {
@@ -90,22 +93,25 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
     }
   }, [isEditing, editName]);
 
-  // Effect for click outside to save
+  // Effect for click outside to save.
+  // saveEdit is read through a ref so the listener always sees the latest edit
+  // values without the effect re-subscribing on every keystroke.
+  const saveEditRef = useRef<() => void>(() => {});
+
   useEffect(() => {
+    if (!isEditing) return;
+
     const handleClickOutside = (event: MouseEvent) => {
       if (editZoneRef.current && !editZoneRef.current.contains(event.target as Node)) {
-        saveEdit();
+        saveEditRef.current();
       }
     };
 
-    if (isEditing) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
+    document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isEditing, editName, editType]);
+  }, [isEditing]);
 
   // Start editing header
   const startEdit = (e: React.MouseEvent) => {
@@ -143,7 +149,9 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
     }
     setIsEditing(false);
   };
-  
+
+  saveEditRef.current = saveEdit;
+
   // Handle key press in edit mode
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {

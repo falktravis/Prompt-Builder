@@ -9,6 +9,12 @@
 .PARAMETER WebhookUrl
     Full URL of the n8n webhook endpoint.
 
+.PARAMETER RescanMinutes
+    How often to re-enumerate the watch folder for unprocessed "Prompt - *.md"
+    files. A file that arrives while the webhook is down is renamed only on
+    success, so it keeps its "Prompt - " name and is picked up by the next
+    rescan. Set to 0 to disable. Default: 5
+
 .EXAMPLE
     .\n8n-prompt-watcher.ps1 `
         -WatchPath  "C:\Temp\Prompts" `
@@ -30,7 +36,8 @@
 #>
 param(
     [string]$WatchPath  = 'C:\Temp\Prompts',
-    [string]$WebhookUrl = 'http://your-n8n-server:5678/webhook/prompt-ingest'
+    [string]$WebhookUrl = 'http://your-n8n-server:5678/webhook/prompt-ingest',
+    [int]$RescanMinutes = 5
 )
 
 # ---------------------------------------------------------------------------
@@ -154,21 +161,63 @@ $subscriptionRenamed = Register-ObjectEvent `
     -Action      $handler `
     -MessageData $queue
 
+# ---------------------------------------------------------------------------
+# Sweep — enqueues every unprocessed file currently on disk
+#
+# A file is "unprocessed" precisely because it still has its "Prompt - " name;
+# Rename-ProcessedPromptFile only renames after a successful upload. So one
+# sweep is both the startup catch-up and the periodic retry: anything that
+# failed (webhook down, n8n restarting) is simply still there next time.
+# The server's upsert is idempotent, so a duplicate delivery is harmless.
+# ---------------------------------------------------------------------------
+function Add-PendingPromptFiles {
+    param(
+        [string]$Path,
+        [System.Collections.Concurrent.ConcurrentQueue[string]]$Queue,
+        # Skip files still being written; matches the debounce in the main loop
+        [int]$MinimumAgeSeconds = 2
+    )
+
+    $cutoff = (Get-Date).AddSeconds(-$MinimumAgeSeconds)
+    $queued = 0
+
+    Get-ChildItem -Path $Path -Filter 'Prompt - *.md' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt $cutoff } |
+        ForEach-Object {
+            # A path already sitting in the queue would be sent twice in a row;
+            # harmless, but noisy in the log
+            if (-not ($Queue.ToArray() -contains $_.FullName)) {
+                $Queue.Enqueue($_.FullName)
+                $queued++
+            }
+        }
+
+    return $queued
+}
+
 # Process any matching files that already exist when the watcher starts.
-Get-ChildItem -Path $WatchPath -Filter 'Prompt - *.md' -File -ErrorAction SilentlyContinue |
-    ForEach-Object { $queue.Enqueue($_.FullName) }
+Add-PendingPromptFiles -Path $WatchPath -Queue $queue -MinimumAgeSeconds 0 | Out-Null
 
 Write-Host "Watching : $WatchPath"
 Write-Host "Webhook  : $WebhookUrl"
 Write-Host "Filter   : Prompt - *.md"
 Write-Host "Startup  : Existing matching files are queued once on launch"
+if ($RescanMinutes -gt 0) {
+    Write-Host "Rescan   : Every $RescanMinutes minute(s), unprocessed files are re-queued"
+} else {
+    Write-Host "Rescan   : Disabled"
+}
 Write-Host "Press Ctrl+C to stop.`n"
+
+$nextRescan = if ($RescanMinutes -gt 0) { (Get-Date).AddMinutes($RescanMinutes) } else { [datetime]::MaxValue }
 
 try {
     while ($true) {
         $filePath = $null
         while ($queue.TryDequeue([ref]$filePath)) {
             $fileName = [System.IO.Path]::GetFileName($filePath)
+            # The file may have been renamed by an earlier pass through the queue
+            if (-not (Test-Path -LiteralPath $filePath)) { continue }
             # Brief pause to let the writing process finish flushing
             Start-Sleep -Milliseconds 500
             $uploaded = Send-PromptToWebhook -FilePath $filePath -FileName $fileName -Url $WebhookUrl
@@ -176,6 +225,15 @@ try {
                 Rename-ProcessedPromptFile -FilePath $filePath -FileName $fileName
             }
         }
+
+        if ((Get-Date) -ge $nextRescan) {
+            $requeued = Add-PendingPromptFiles -Path $WatchPath -Queue $queue
+            if ($requeued -gt 0) {
+                Write-Host "$(Get-Date -Format 's') [RESCAN] Re-queued $requeued unprocessed file(s)"
+            }
+            $nextRescan = (Get-Date).AddMinutes($RescanMinutes)
+        }
+
         Start-Sleep -Milliseconds 200
     }
 }

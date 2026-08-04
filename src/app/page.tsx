@@ -9,6 +9,8 @@ import React, { useEffect } from "react";
 import { AppProvider, useAppContext } from "@/contexts/AppContext";
 import { TreeProvider, useTreeContext } from "@/contexts/TreeContext";
 import { PromptProvider } from "@/contexts/PromptContext";
+import { ToastProvider } from "@/contexts/ToastContext";
+import type { NodeDroppedDetail } from "@/types/events";
 import Sidebar from "@/components/Sidebar";
 import PromptEditor from "@/components/PromptEditor";
 import VariablesPane from "@/components/VariablesPane";
@@ -26,17 +28,19 @@ const AppContent: React.FC = () => {
 
   // Set up event listeners for drag and drop operations between tree and sections
   useEffect(() => {
-    const handleNodeDropped = (e: CustomEvent) => {
-      if (e.detail && e.detail.draggedNodeId && e.detail.targetNodeId) {
-        handleNodeDrop(e.detail.draggedNodeId, e.detail.targetNodeId);
+    // TreeNode dispatches this on window rather than calling the context
+    // directly, because the drop target is rendered outside its subtree
+    const handleNodeDropped = (e: Event) => {
+      const { draggedNodeId, targetNodeId } = (e as CustomEvent<NodeDroppedDetail>).detail ?? {};
+      if (draggedNodeId && targetNodeId) {
+        handleNodeDrop(draggedNodeId, targetNodeId);
       }
     };
 
-    // Listen for custom node-dropped event
-    window.addEventListener('node-dropped' as any, handleNodeDropped as EventListener);
+    window.addEventListener('node-dropped', handleNodeDropped);
 
     return () => {
-      window.removeEventListener('node-dropped' as any, handleNodeDropped as EventListener);
+      window.removeEventListener('node-dropped', handleNodeDropped);
     };
   }, [handleNodeDrop]);
 
@@ -62,16 +66,19 @@ const AppContent: React.FC = () => {
   );
 };
 
-// Root App component with context providers
+// Root App component with context providers.
+// ToastProvider is outermost so the data contexts can report failed mutations.
 const App: React.FC = () => {
   return (
-    <AppProvider>
-      <TreeProvider>
-        <PromptProvider>
-          <AppContent />
-        </PromptProvider>
-      </TreeProvider>
-    </AppProvider>
+    <ToastProvider>
+      <AppProvider>
+        <TreeProvider>
+          <PromptProvider>
+            <AppContent />
+          </PromptProvider>
+        </TreeProvider>
+      </AppProvider>
+    </ToastProvider>
   );
 };
 

@@ -2,7 +2,7 @@
  * MenuBar component
  * Provides a vertical bar with icon buttons for various actions.
  */
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import Image from 'next/image'; // Import next/image
 import './MenuBar.scss';
 

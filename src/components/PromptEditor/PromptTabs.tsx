@@ -5,9 +5,11 @@
  * Tab navigation between different prompts
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { Prompt } from "@/types";
 import { usePromptContext } from "@/contexts/PromptContext";
+import { useToast } from "@/contexts/ToastContext";
+import ConfirmModal from "@/components/Modal/ConfirmModal";
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'; // Add this line
@@ -34,34 +36,46 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
   savePromptName,
 }) => {
   const { addPrompt, deletePrompt, duplicatePrompt } = usePromptContext(); // Add duplicatePrompt
+  const { showToast } = useToast();
+
+  /** The prompt awaiting delete confirmation, or null */
+  const [promptPendingDelete, setPromptPendingDelete] = useState<Prompt | null>(null);
 
   // Handle adding a new prompt (no blank starter section)
   const handleAddPrompt = async () => {
-    const newPrompt = await addPrompt(undefined, { sections: [] });
-    setActivePromptId(newPrompt.id); // newPrompt.id is string
+    try {
+      const newPrompt = await addPrompt(undefined, { sections: [] });
+      setActivePromptId(newPrompt.id); // newPrompt.id is string
+    } catch {
+      // addPrompt has already rolled back its optimistic insert
+      showToast("Could not create the prompt. Check that the server is running.");
+    }
   };
 
-  // Handle deleting a prompt
-  const handleDeletePrompt = (promptId: string, e: React.MouseEvent) => { // Changed promptId to string
+  // Closing a tab used to delete the prompt outright; it now asks first, with
+  // the same dialog the library uses
+  const handleDeletePrompt = (prompt: Prompt, e: React.MouseEvent) => {
     e.stopPropagation();
-    
+
     if (prompts.length <= 1) {
-      alert("Cannot delete the only prompt. Create another prompt first.");
+      showToast("Cannot delete the only prompt. Create another prompt first.", "info");
       return;
     }
-    deletePrompt(promptId); // deletePrompt expects string
+    setPromptPendingDelete(prompt);
   };
 
   // Handle duplicating the current prompt
-  const handleDuplicatePrompt = () => {
+  const handleDuplicatePrompt = async () => {
     if (activePromptId === null) {
-      // This case should ideally be prevented by disabling the button if no prompt is active,
-      // but as a fallback, an alert can be shown or it can simply do nothing.
-      alert("No active prompt to duplicate."); 
+      showToast("No active prompt to duplicate.", "info");
       return;
     }
-    // The duplicatePrompt function in the context now handles setting the new prompt as active.
-    duplicatePrompt(activePromptId); // activePromptId is string | null, duplicatePrompt expects string
+    try {
+      // The duplicatePrompt function in the context handles setting the new prompt as active.
+      await duplicatePrompt(activePromptId);
+    } catch {
+      showToast("Could not duplicate the prompt. Check that the server is running.");
+    }
   };
 
   // Handle key presses in prompt name edit input
@@ -108,7 +122,7 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
                 <div className="tab-actions">
                   <button
                     className="action-btn delete-btn"
-                    onClick={(e) => handleDeletePrompt(prompt.id, e)}
+                    onClick={(e) => handleDeletePrompt(prompt, e)}
                     title="Delete Prompt"
                   >
                     <CloseIcon fontSize="small" />
@@ -136,6 +150,19 @@ const PromptTabs: React.FC<PromptTabsProps> = ({
           <ContentCopyIcon />
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={promptPendingDelete !== null}
+        title="Delete prompt"
+        message={
+          <>Delete <strong>{promptPendingDelete?.name}</strong> and all of its sections? This cannot be undone.</>
+        }
+        onConfirm={() => {
+          if (promptPendingDelete) deletePrompt(promptPendingDelete.id);
+          setPromptPendingDelete(null);
+        }}
+        onCancel={() => setPromptPendingDelete(null)}
+      />
     </div>
   );
 };

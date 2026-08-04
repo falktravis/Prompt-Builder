@@ -6,7 +6,8 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db'; // SQLite database instance
 import { v4 as uuidv4 } from 'uuid';
-import { Prompt } from '@/types'; // Assuming Prompt type is defined
+import { promptCreateSchema, describeIssues } from '@/types/schemas';
+import type { PromptRow } from '@/lib/dbRows';
 
 /**
  * GET /api/prompts
@@ -15,11 +16,14 @@ import { Prompt } from '@/types'; // Assuming Prompt type is defined
 export async function GET() {
     try {
         // Use COALESCE to handle NULL values for variables column (for backward compatibility with existing records)
+        // ORDER BY is not optional: without it SQLite returns rows in whatever
+        // order it likes, so the prompt tabs reshuffled between reloads.
         const stmt = db.prepare(`
-            SELECT id, name, sections, COALESCE(variables, '{}') as variables, num, created_at, updated_at 
+            SELECT id, name, sections, COALESCE(variables, '{}') as variables, num, created_at, updated_at
             FROM prompts
+            ORDER BY num IS NULL, num, created_at, id
         `);
-        const promptsRaw = stmt.all() as any[];
+        const promptsRaw = stmt.all() as PromptRow[];
 
         const prompts = promptsRaw.map(prompt => ({
             ...prompt,
@@ -41,11 +45,18 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const body = await request.json();
-        const { name, sections, variables, num } = body as Partial<Prompt>; // Use Partial<Prompt> for incoming data
 
-        if (!name) {
-            return NextResponse.json({ error: 'Prompt name is required' }, { status: 400 });
+        // Validated before anything is written: `sections` and `variables` are
+        // stored as opaque JSON, so a malformed body would otherwise only be
+        // discovered on a later read
+        const parsed = promptCreateSchema.safeParse(body);
+        if (!parsed.success) {
+            return NextResponse.json(
+                { error: `Invalid prompt: ${describeIssues(parsed.error)}` },
+                { status: 400 }
+            );
         }
+        const { name, sections, variables, num } = parsed.data;
 
         const newPromptId = uuidv4();
         const sectionsJson = JSON.stringify(sections || []); // Default to empty array if sections are not provided
@@ -62,13 +73,13 @@ export async function POST(request: Request) {
             SELECT id, name, sections, COALESCE(variables, '{}') as variables, num, created_at, updated_at 
             FROM prompts WHERE id = ?
         `);
-        const newPrompt = newPromptStmt.get(newPromptId) as any;
+        const newPrompt = newPromptStmt.get(newPromptId) as PromptRow | undefined;
 
         if (newPrompt) {
             return NextResponse.json({ 
                 ...newPrompt, 
-                sections: JSON.parse(newPrompt.sections),
-                variables: JSON.parse(newPrompt.variables),
+                sections: newPrompt.sections ? JSON.parse(newPrompt.sections) : [],
+                variables: newPrompt.variables ? JSON.parse(newPrompt.variables) : {},
             }, { status: 201 });
         } else {
             // Should not happen if insert was successful

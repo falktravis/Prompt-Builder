@@ -3,7 +3,7 @@
  * Manages file operations for prompt data import/export
  */
 
-import { FolderType, Prompt, ComponentType, Section } from "../types"; // Added ComponentType and Section
+import { FolderType, Prompt, ComponentType, Section, SectionTypeValue } from "../types"; // Added ComponentType and Section
 import { ALL_TYPE_VALUES } from "../lib/frameworks";
 import { v4 as uuidv4 } from 'uuid';
 
@@ -12,7 +12,14 @@ import { v4 as uuidv4 } from 'uuid';
  * @param data Raw JSON data
  * @returns Parsed tree and prompts data
  */
-export const parseLoadedData = (data: any): {
+/** A JSON object of unknown shape; every field is checked before use */
+type RawRecord = Record<string, unknown>;
+
+/** Narrowing helper — these files come from disk, so nothing can be assumed */
+const asRecord = (value: unknown): RawRecord =>
+  (value && typeof value === "object" ? value : {}) as RawRecord;
+
+export const parseLoadedData = (data: unknown): {
   tree: FolderType[];
   prompts: Prompt[];
 } => {
@@ -31,13 +38,15 @@ export const parseLoadedData = (data: any): {
       throw new Error("No data provided");
     }
 
-    let treeToProcess: any[];
-    let promptsToProcess: any[];
+    let treeToProcess: unknown[];
+    let promptsToProcess: unknown[];
 
     // Check if the data is in the new format { tree: [], prompts: [] }
-    if (data && typeof data === 'object' && (data.tree !== undefined || data.prompts !== undefined) && !Array.isArray(data)) {
-      treeToProcess = Array.isArray(data.tree) ? data.tree : [];
-      promptsToProcess = Array.isArray(data.prompts) ? data.prompts : [];
+    if (data && typeof data === 'object' && !Array.isArray(data) &&
+        (asRecord(data).tree !== undefined || asRecord(data).prompts !== undefined)) {
+      const record = asRecord(data);
+      treeToProcess = Array.isArray(record.tree) ? record.tree : [];
+      promptsToProcess = Array.isArray(record.prompts) ? record.prompts : [];
       // console.log("[fileUtils|parseLoadedData] Detected object format. Tree items:", treeToProcess.length, "Prompt items:", promptsToProcess.length);
     } 
     // Check if the data is in the legacy format (an array of tree nodes)
@@ -70,12 +79,13 @@ export const parseLoadedData = (data: any): {
     const validSectionTypes: string[] = ALL_TYPE_VALUES;
 
     // Helper function to process tree nodes (folders and components)
-    const processNode = (node: any, parentPath: string = "ROOT"): FolderType | ComponentType => {
-      const nodeNameForPath = node && node.name ? node.name.replace(/\s+/g, '_') : 'UnnamedNode';
+    const processNode = (rawNode: unknown, parentPath: string = "ROOT"): FolderType | ComponentType => {
+      const node = asRecord(rawNode);
+      const nodeNameForPath = typeof node.name === 'string' && node.name ? node.name.replace(/\s+/g, '_') : 'UnnamedNode';
       const currentPath = `${parentPath}/${nodeNameForPath}`;
       // console.log(`[fileUtils|processNode] ENTERING processNode for path: ${currentPath}, Original node (brief): {type: ${node?.type}, name: ${node?.name}, id: ${node?.id}}`);
 
-      if (!node || typeof node !== 'object' || !node.type || typeof node.name !== 'string') { // Stricter name check
+      if (!rawNode || typeof rawNode !== 'object' || !node.type || typeof node.name !== 'string') { // Stricter name check
         console.error(`[fileUtils|processNode] Invalid node structure at path ${currentPath}. Node data:`, node);
         throw new Error(`Invalid node structure at path ${currentPath}: Missing type, name, or node is not an object.`);
       }
@@ -97,13 +107,13 @@ export const parseLoadedData = (data: any): {
       if (node.type === 'folder') {
         if (!Array.isArray(node.children)) {
           console.warn(`[fileUtils|processNode] Folder "${node.name}" at path ${currentPath} missing children array, defaulting to empty.`);
-          node.children = [];
+          node.children = [] as unknown[];
         }
         processedChildNode = {
           id: newId, // Use newId directly
           name: node.name,
           type: "folder",
-          children: node.children.map((child: any) => processNode(child, currentPath)),
+          children: (node.children as unknown[]).map((child) => processNode(child, currentPath)),
         } as FolderType;
         // console.log(`[fileUtils|processNode] Path: ${currentPath}, Returning FOLDER: "${processedChildNode.name}", ID: ${processedChildNode.id}`);
         if (typeof processedChildNode.id !== 'string' || processedChildNode.id.length === 0) {
@@ -115,7 +125,7 @@ export const parseLoadedData = (data: any): {
             console.warn(`[fileUtils|processNode] Component "${node.name}" at path ${currentPath} missing or invalid content, defaulting to empty string. Content was:`, content);
             content = "";
         }
-        let componentType = node.componentType;
+        let componentType = node.componentType as string;
         if (!validComponentTypes.includes(componentType)) {
           console.warn(`[fileUtils|processNode] Invalid componentType "${componentType}" for component "${node.name}" at path ${currentPath}. Defaulting to "context".`);
           componentType = "context";
@@ -140,13 +150,14 @@ export const parseLoadedData = (data: any): {
     };
 
     // console.log("[fileUtils|parseLoadedData] About to process tree. Number of root tree nodes:", treeToProcess.length);
-    const processedTree: FolderType[] = treeToProcess.map((node: any) => processNode(node) as FolderType);
+    const processedTree: FolderType[] = treeToProcess.map((node) => processNode(node) as FolderType);
     // console.log("[fileUtils|parseLoadedData] Finished processing tree. Number of processed root tree nodes:", processedTree.length);
 
 
     // console.log("[fileUtils|parseLoadedData] About to process prompts. Number of prompts:", promptsToProcess.length);
-    const processedPrompts = promptsToProcess.map((prompt: any): Prompt => {
-      if (!prompt || typeof prompt !== 'object' || typeof prompt.name !== 'string' || !Array.isArray(prompt.sections)) {
+    const processedPrompts = promptsToProcess.map((rawPrompt): Prompt => {
+      const prompt = asRecord(rawPrompt);
+      if (!rawPrompt || typeof rawPrompt !== 'object' || typeof prompt.name !== 'string' || !Array.isArray(prompt.sections)) {
         console.error("[fileUtils|parseLoadedData] Invalid prompt structure during mapping:", prompt);
         throw new Error("Invalid prompt structure during mapping: Missing name or sections array.");
       }
@@ -159,9 +170,10 @@ export const parseLoadedData = (data: any): {
       return {
         id: newPromptId,
         name: prompt.name,
-        num: prompt.num || (typeof prompt.id === 'number' ? prompt.id : 0),
-        sections: prompt.sections.map((section: any): Section => {
-          if (!section || typeof section !== 'object' || typeof section.name !== 'string' || typeof section.content !== 'string') {
+        num: (typeof prompt.num === 'number' ? prompt.num : 0) || (typeof prompt.id === 'number' ? prompt.id : 0),
+        sections: (prompt.sections as unknown[]).map((rawSection): Section => {
+          const section = asRecord(rawSection);
+          if (!rawSection || typeof rawSection !== 'object' || typeof section.name !== 'string' || typeof section.content !== 'string') {
             console.error("[fileUtils|parseLoadedData] Invalid section structure during mapping:", section);
             throw new Error("Invalid section structure during mapping: Missing name or content.");
           }
@@ -178,10 +190,12 @@ export const parseLoadedData = (data: any): {
             newLinkedComponentId = section.linkedComponentId;
           }
           
-          let sectionType = section.type;
+          let sectionType = section.type as SectionTypeValue;
           if (!validSectionTypes.includes(sectionType)) {
             sectionType = "context";
           }
+
+          const tempType = section.editingHeaderTempType as SectionTypeValue;
 
           return {
             id: newSectionId,
@@ -189,12 +203,12 @@ export const parseLoadedData = (data: any): {
             content: section.content,
             type: sectionType,
             linkedComponentId: newLinkedComponentId,
-            originalContent: section.originalContent || section.content,
-            open: section.open !== undefined ? section.open : true,
-            dirty: section.dirty !== undefined ? section.dirty : false,
-            editingHeader: section.editingHeader !== undefined ? section.editingHeader : false,
-            editingHeaderTempName: section.editingHeaderTempName || '',
-            editingHeaderTempType: validSectionTypes.includes(section.editingHeaderTempType) ? section.editingHeaderTempType : sectionType,
+            originalContent: (section.originalContent as string) || section.content,
+            open: section.open !== undefined ? Boolean(section.open) : true,
+            dirty: section.dirty !== undefined ? Boolean(section.dirty) : false,
+            editingHeader: section.editingHeader !== undefined ? Boolean(section.editingHeader) : false,
+            editingHeaderTempName: (section.editingHeaderTempName as string) || '',
+            editingHeaderTempType: validSectionTypes.includes(tempType) ? tempType : sectionType,
           };
         }),
       };
@@ -207,9 +221,9 @@ export const parseLoadedData = (data: any): {
       tree: processedTree,
       prompts: processedPrompts
     };
-  } catch (error: any) {
-    console.error("[fileUtils|parseLoadedData] Error during parsing function. Error message:", error.message, "Stack:", error.stack, "Timestamp:", new Date().toISOString());
-    throw error; 
+  } catch (error) {
+    console.error("[fileUtils|parseLoadedData] Error during parsing function.", error, "Timestamp:", new Date().toISOString());
+    throw error;
   }
 };
 

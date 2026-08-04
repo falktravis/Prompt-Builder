@@ -26,9 +26,8 @@ const PromptEditor: React.FC = () => {
     newlyAddedSectionIdForFocus,
     clearNewlyAddedSectionIdForFocus,
     updatePromptName, // Added from context
-    getPromptVariableNames,
-    getPromptVariables,
-    updatePromptVariables,
+    isPromptsLoading,
+    promptsLoadError,
   } = usePromptContext();
   
   const { settings } = useAppContext();
@@ -185,8 +184,9 @@ const PromptEditor: React.FC = () => {
   };
 
   // Effect for focusing newly added section
+  const activeSections = activePrompt?.sections;
   useEffect(() => {
-    if (newlyAddedSectionIdForFocus && activePrompt && sectionsContainerRef.current) {
+    if (newlyAddedSectionIdForFocus && activeSections && sectionsContainerRef.current) {
       const inputEl = sectionNameInputRefs.current[newlyAddedSectionIdForFocus]; // key is string
       if (inputEl) {
         setTimeout(() => {
@@ -196,17 +196,30 @@ const PromptEditor: React.FC = () => {
       }
       clearNewlyAddedSectionIdForFocus();
     }
-  }, [newlyAddedSectionIdForFocus, activePrompt?.sections, clearNewlyAddedSectionIdForFocus]);
-
-  // Effect to trigger variable extraction when sections change
-  // VariablesPane handles the UI and synchronization
-  useEffect(() => {
-    if (activePromptId && activePrompt) {
-      // Trigger variable extraction by calling getPromptVariableNames
-      getPromptVariableNames(activePromptId);
-    }
-  }, [activePromptId, activePrompt?.sections, getPromptVariableNames]);
+  }, [newlyAddedSectionIdForFocus, activeSections, clearNewlyAddedSectionIdForFocus]);
   
+  // Order matters: a failed load must not be reported as "no prompts yet", and
+  // an in-flight load must not either
+  if (promptsLoadError) {
+    return (
+      <div id="content">
+        <div className="pane-error" role="alert">{promptsLoadError}</div>
+      </div>
+    );
+  }
+
+  if (isPromptsLoading) {
+    return (
+      <div id="content">
+        <div className="skeleton-sections" role="status" aria-label="Loading prompts">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="skeleton" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (!activePrompt) {
     return (
       <div id="content">

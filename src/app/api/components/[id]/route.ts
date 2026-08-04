@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db'; // SQLite database instance
 import { FolderType, ComponentType } from '@/types';
+import type { ComponentLibraryRow, SqlParam } from '@/lib/dbRows';
 
 interface RouteParams {
     // Next 15 supplies params as a Promise
@@ -22,18 +23,15 @@ export async function GET(request: Request, { params }: RouteParams) {
     const { id } = await params;
     try {
         const stmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library WHERE id = ?');
-        const itemRaw = stmt.get(id) as any;
+        const itemRaw = stmt.get(id) as ComponentLibraryRow | undefined;
 
         if (itemRaw) {
-            const item = {
-                ...itemRaw,
-                // Ensure is_expanded is boolean for folders, and not present/null for components
-                ...(itemRaw.item_type === 'folder' && {
-                    expanded: itemRaw.is_expanded === 1,
-                    // children: [] // GET by id doesn't typically fetch children unless specified
-                }),
-            };
-            delete item.is_expanded; // Remove the original is_expanded after processing
+            // is_expanded is the stored 0/1 form; the client speaks `expanded`.
+            // Destructured away rather than deleted, so the row type stays exact.
+            const { is_expanded, ...rest } = itemRaw;
+            const item = itemRaw.item_type === 'folder'
+                ? { ...rest, expanded: is_expanded === 1 }
+                : rest;
             return NextResponse.json(item);
         } else {
             return NextResponse.json({ error: 'Item not found' }, { status: 404 });
@@ -94,7 +92,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
         // Build the update query dynamically based on provided fields
         const updates: string[] = [];
-        const values: any[] = [];
+        const values: SqlParam[] = [];
 
         if (typeof name !== 'undefined') {
             updates.push('name = ?');
@@ -141,16 +139,13 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
         // Retrieve the updated item to return it
         const updatedItemStmt = db.prepare('SELECT id, parent_id, name, item_type, content, component_type, is_expanded, created_at, updated_at FROM component_library WHERE id = ?');
-        const updatedItemRaw = updatedItemStmt.get(id) as any;
+        const updatedItemRaw = updatedItemStmt.get(id) as ComponentLibraryRow | undefined;
 
         if (updatedItemRaw) {
-            const responseItem = {
-                ...updatedItemRaw,
-                ...(updatedItemRaw.item_type === 'folder' && {
-                    expanded: updatedItemRaw.is_expanded === 1,
-                }),
-            };
-            delete responseItem.is_expanded;
+            const { is_expanded, ...rest } = updatedItemRaw;
+            const responseItem = updatedItemRaw.item_type === 'folder'
+                ? { ...rest, expanded: is_expanded === 1 }
+                : rest;
             return NextResponse.json(responseItem);
         } else {
             // Should not happen if update was successful and item existed

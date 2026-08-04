@@ -7,7 +7,7 @@
 
 import React from "react";
 import { usePromptContext } from "@/contexts/PromptContext";
-import { replaceVariables } from "@/utils/variableUtils";
+import { compilePrompt } from "@/utils/compilePrompt";
 import { useClipboard } from "@/hooks/useClipboard";
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -32,26 +32,16 @@ const ActionBar: React.FC<ActionBarProps> = ({
   const copyPrompt = async () => {
     if (!activePromptId) return;
 
-    // Get the active prompt
     const activePrompt = prompts.find(p => p.id === activePromptId);
     if (!activePrompt) return;
 
-    // Compile prompt text without section headers - just the content
-    let promptText = activePrompt.sections
-      .map(section => section.content)
-      .filter(content => content.trim()) // Remove empty sections
-      .join('\n\n');
-
-    // Replace variables with their values
-    const variables = getPromptVariables(activePromptId);
-    if (Object.keys(variables).length > 0) {
-      promptText = replaceVariables(promptText, variables);
-    }
-
-    if (markdownEnabled && systemPrompt) {
-      // If markdown is enabled, format the prompt text accordingly
-      promptText = systemPrompt + "\n\n" + promptText;
-    }
+    // Compilation (headers, variables, system prompt) lives in one shared
+    // function so this and getCompiledPromptText can no longer diverge
+    const promptText = compilePrompt(
+      activePrompt,
+      { markdownPromptingEnabled: markdownEnabled, systemPrompt },
+      getPromptVariables(activePromptId)
+    );
 
     await copyToClipboard(promptText);
   };

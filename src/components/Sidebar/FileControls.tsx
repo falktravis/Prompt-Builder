@@ -7,6 +7,7 @@
 
 import React, { useRef } from "react";
 import { useTreeContext } from "@/contexts/TreeContext";
+import { useToast } from "@/contexts/ToastContext";
 // FolderType is used by mergeTreeData and the types of treeData/parsedTreeFromLegacyFile
 import { FolderType } from "@/types"; 
 import { mergeTreeData } from "@/utils/treeUtils";
@@ -16,6 +17,7 @@ import { v4 as uuidv4 } from 'uuid'; // Added: For generating string IDs
 const FileControls: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { treeData, setTreeData } = useTreeContext(); // treeData is FolderType[]
+  const { showToast } = useToast();
 
   // Handle file upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -45,7 +47,7 @@ const FileControls: React.FC = () => {
       }
     } catch (error) {
       console.error("Error loading file:", error);
-      alert(`Error loading file: ${(error as Error).message}`);
+      showToast(`Could not load that library file: ${(error as Error).message}`);
     }
   };
   
@@ -67,7 +69,7 @@ const FileControls: React.FC = () => {
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Error saving file:", error);
-      alert(`Error saving file: ${(error as Error).message}`);
+      showToast(`Could not export the library: ${(error as Error).message}`);
     }
   };
 

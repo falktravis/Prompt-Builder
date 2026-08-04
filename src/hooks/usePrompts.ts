@@ -10,14 +10,12 @@ import { useTreeContext } from "../contexts/TreeContext";
 import { useTreeData } from "./useTreeData";
 
 export const usePrompts = () => {
-  const { 
-    prompts, 
+  const {
+    prompts,
     activePromptId,
-    addSectionToPrompt,
     updateSection,
-    getCompiledPromptText
   } = usePromptContext();
-  
+
   const { findComponentById } = useTreeData();
   const { handleUpdateComponent } = useTreeContext();
 
@@ -28,59 +26,6 @@ export const usePrompts = () => {
   const getActivePrompt = useCallback(() => {
     return prompts.find(p => p.id === activePromptId);
   }, [prompts, activePromptId]);
-
-  /**
-   * Create a section from a component
-   * @param promptId ID of the prompt to add the section to
-   * @param componentId ID of the component to create section from
-   */
-  const createSectionFromComponent = useCallback((promptId: string, componentId: string) => {
-    const component = findComponentById(componentId);
-    if (!component) return;
-    
-    // Add a new section and get its ID
-    const newSectionId = addSectionToPrompt(promptId, component.componentType);
-    
-    if (!newSectionId) {
-      console.error("Failed to create a new section or retrieve its ID.");
-      return;
-    }
-    
-    // Update the newly added section with the component data
-    updateSection(promptId, newSectionId, {
-      name: component.name,
-      content: component.content,
-      type: component.componentType,
-      linkedComponentId: component.id,
-      originalContent: component.content
-    });
-  }, [findComponentById, addSectionToPrompt, updateSection]);
-
-  /**
-   * Copy a prompt to the clipboard
-   * @param promptId ID of the prompt to copy
-   * @param includeSystemPrompt Whether to include the system prompt
-   * @param systemPrompt System prompt text to include
-   * @returns Promise resolving to true if successful, false otherwise
-   */
-  const copyPromptToClipboard = useCallback((
-    promptId: string, 
-    includeSystemPrompt = false,
-    systemPrompt = ""
-  ): Promise<boolean> => {
-    const promptText = getCompiledPromptText(promptId);
-    const finalText = includeSystemPrompt && systemPrompt
-      ? `${systemPrompt}
-
-${promptText}`
-      : promptText;
-      
-    if (!finalText) return Promise.resolve(false);
-    
-    return navigator.clipboard.writeText(finalText)
-      .then(() => true)
-      .catch(() => false);
-  }, [getCompiledPromptText]);
 
   /**
    * Check if a section needs to be updated from its linked component
@@ -154,8 +99,6 @@ ${promptText}`
 
   return {
     getActivePrompt,
-    createSectionFromComponent,
-    copyPromptToClipboard,
     sectionNeedsUpdate,
     saveSectionToComponentLibrary,
   };

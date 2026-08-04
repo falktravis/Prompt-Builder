@@ -3,75 +3,66 @@
 /**
  * TreeView component
  * Displays the folder/component hierarchy
+ *
+ * Library data comes from TreeContext; the small amount of view state the nodes
+ * share travels through TreeViewContext, so nothing has to be threaded through
+ * the recursion.
  */
 
-import React from "react";
-import { FolderType, TreeNode } from "@/types";
-import TreeNodeComponent from "./TreeNode"; // Corrected import path
+import React, { useMemo } from "react";
+import { useTreeContext } from "@/contexts/TreeContext";
+import TreeNodeComponent from "./TreeNode";
+import { TreeViewProvider, TreeViewContextValue } from "./TreeViewContext";
 
-interface TreeViewProps {
-  treeData: FolderType[];
-  selectedNode: TreeNode | null;
-  setSelectedNode: (node: TreeNode) => void;
-  isAddingFolder: string | null; // Changed from number | null
-  newFolderName: string;
-  setNewFolderName: (name: string) => void;
-  // Use a more accurate type that matches what useRef returns
-  newFolderInputRef: React.RefObject<HTMLInputElement>;
-  handleKeyDown: (e: React.KeyboardEvent) => void;
-  submitNewFolder: () => void;
-  startAddFolder: (folderId: string) => void; // Changed from number
-  openAddComponentModal: (folderId: string) => void; // Changed from number
-  openEditComponentModal: (component: TreeNode) => void;
-  handleDeleteNode: (nodeId: string) => void; // Changed from number
-  handleToggleFolderExpand: (folderId: string) => void; // Added
-  handleMoveNodeUp: (nodeId: string) => void;
-  handleMoveNodeDown: (nodeId: string) => void;
-}
+type TreeViewProps = TreeViewContextValue;
 
-const TreeView: React.FC<TreeViewProps> = ({
-  treeData,
-  selectedNode,
-  setSelectedNode,
-  isAddingFolder,
-  newFolderName,
-  setNewFolderName,
-  newFolderInputRef,
-  handleKeyDown,
-  submitNewFolder,
-  startAddFolder,
-  openAddComponentModal,
-  openEditComponentModal,
-  handleDeleteNode,
-  handleToggleFolderExpand, // Added
-  handleMoveNodeUp,
-  handleMoveNodeDown,
-}) => {
+const TreeView: React.FC<TreeViewProps> = (viewState) => {
+  const { treeData } = useTreeContext();
+
+  const {
+    isAddingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFolderInputRef,
+    handleKeyDown,
+    submitNewFolder,
+    startAddFolder,
+    openAddComponentModal,
+    openEditComponentModal,
+  } = viewState;
+
+  // Memoized so the provider value doesn't change identity on every Sidebar
+  // render — TreeNode is memoized, and a fresh context value would defeat it
+  const contextValue = useMemo<TreeViewContextValue>(() => ({
+    isAddingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFolderInputRef,
+    handleKeyDown,
+    submitNewFolder,
+    startAddFolder,
+    openAddComponentModal,
+    openEditComponentModal,
+  }), [
+    isAddingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFolderInputRef,
+    handleKeyDown,
+    submitNewFolder,
+    startAddFolder,
+    openAddComponentModal,
+    openEditComponentModal,
+  ]);
+
   return (
-    <div className="tree-view">
-      {treeData.map((node) => (
-        <TreeNodeComponent
-          key={node.id} // id is already string from FolderType
-          node={node}
-          level={0}
-          selectedNode={selectedNode}
-          setSelectedNode={setSelectedNode}
-          isAddingFolder={isAddingFolder} // Propagating string | null
-          newFolderName={newFolderName}
-          setNewFolderName={setNewFolderName}
-          newFolderInputRef={newFolderInputRef}
-          handleKeyDown={handleKeyDown}
-          submitNewFolder={submitNewFolder}
-          startAddFolder={startAddFolder} // Propagating (folderId: string) => void
-          openAddComponentModal={openAddComponentModal} // Propagating (folderId: string) => void
-          openEditComponentModal={openEditComponentModal}
-          handleDeleteNode={handleDeleteNode} // Propagating (nodeId: string) => void
-          handleToggleFolderExpand={handleToggleFolderExpand} // Added
-          handleMoveNodeUp={handleMoveNodeUp}
-          handleMoveNodeDown={handleMoveNodeDown}
-        />
-      ))}
-    </div>
+    <TreeViewProvider value={contextValue}>
+      <div className="tree-view">
+        {treeData.map((node) => (
+          <TreeNodeComponent key={node.id} node={node} level={0} />
+        ))}
+      </div>
+    </TreeViewProvider>
   );
 };
 

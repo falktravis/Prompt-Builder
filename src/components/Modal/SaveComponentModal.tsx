@@ -6,7 +6,7 @@
  * either into an existing folder or a brand-new one.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ModalBase from "./ModalBase";
 import { useTreeContext } from "../../contexts/TreeContext";
 import { ComponentType, FolderType, TreeNode } from "../../types";
@@ -56,11 +56,17 @@ const SaveComponentModal: React.FC<SaveComponentModalProps> = ({
   const [newFolderName, setNewFolderName] = useState("");
   const [error, setError] = useState("");
 
+  // `folders` is read only to pick an initial selection. Through a ref, so that
+  // a library change while the dialog is open cannot reset a folder the user has
+  // already chosen.
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
+
   // Reset the form each time the dialog opens
   useEffect(() => {
     if (isOpen) {
       setName(defaultName);
-      setFolderValue(folders[0]?.id ?? "");
+      setFolderValue(foldersRef.current[0]?.id ?? "");
       setNewFolderName("");
       setError("");
     }

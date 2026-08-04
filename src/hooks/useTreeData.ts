@@ -72,36 +72,9 @@ export const useTreeData = () => {
     return findParent(treeData);
   }, [treeData]);
 
-  /**
-   * Get the full path of a node in the tree
-   * @param nodeId ID of the node to get the path for
-   * @returns Array of node names representing the path
-   */
-  const getNodePath = useCallback((nodeId: string): string[] => {
-    const path: string[] = [];
-    
-    const buildPath = (currentId: string): boolean => {
-      const node = findNodeById(currentId);
-      if (!node) return false;
-      
-      path.unshift(node.name);
-      
-      const parent = findParentNode(currentId);
-      if (parent) {
-        return buildPath(parent.id);
-      }
-      
-      return true;
-    };
-    
-    buildPath(nodeId);
-    return path;
-  }, [findNodeById, findParentNode]);
-
   return {
     findNodeById,
     findComponentById,
     findParentNode,
-    getNodePath
   };
 };

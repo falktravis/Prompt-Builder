@@ -7,8 +7,10 @@ import React, { createContext, useContext, useState, ReactNode, useEffect, useCa
 import { v4 as uuidv4 } from 'uuid';
 import { Prompt, Section, ComponentType, Settings } from "@/types";
 import { useAppContext } from './AppContext';
+import { useToast } from './ToastContext';
 import { debounce, debounceByKey } from "@/utils/debounce";
 import { extractVariablesFromSections, extractVariableSpecsFromSections, VariableSpec } from "@/utils/variableUtils";
+import { compilePrompt } from "@/utils/compilePrompt";
 
 // Context type definition
 type PromptContextType = {
@@ -39,6 +41,8 @@ type PromptContextType = {
   getPromptVariableNames: (promptId: string) => string[];
   getPromptVariableSpecs: (promptId: string) => VariableSpec[];
   isPromptsLoading: boolean;
+  /** Non-null when the initial load failed; rendered by the editor */
+  promptsLoadError: string | null;
 };
 
 // Create context with default values
@@ -70,6 +74,7 @@ const PromptContext = createContext<PromptContextType>({
   getPromptVariableNames: () => [],
   getPromptVariableSpecs: () => [],
   isPromptsLoading: true, // Default to true
+  promptsLoadError: null,
 });
 
 // Hook for using this context
@@ -81,29 +86,51 @@ type PromptProviderProps = {
 };
 
 export const PromptProvider = ({ children }: PromptProviderProps) => {
-  const [prompts, setPrompts] = useState<Prompt[]>([]);
-  const [activePromptId, setActivePromptId] = useState<string | null>(null);
+  const [prompts, setPromptsState] = useState<Prompt[]>([]);
+  const [activePromptId, setActivePromptIdState] = useState<string | null>(null);
   const [newlyAddedSectionIdForFocus, setNewlyAddedSectionIdForFocus] = useState<string | null>(null);
   const { settings, appInitialized } = useAppContext();
+  const { showToast } = useToast();
   const [isPromptsLoading, setIsPromptsLoading] = useState<boolean>(true);
+  /** Set when the initial load fails, so the editor can say so instead of looking empty */
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const promptsRef = React.useRef(prompts);
-  const activePromptIdRef = React.useRef(activePromptId);
+  /**
+   * Mirrors of the state above that are correct *immediately*, not one render
+   * later.
+   *
+   * The mutators below have to read the current prompts synchronously: they
+   * compute the next value and hand it straight to the debounced save. Keeping
+   * these in sync from an effect meant any read in the same tick as a write saw
+   * stale data — which is how a reorder came to be persisted as if it had never
+   * happened (A2), and how a mutation dispatched on the same tick as the
+   * initial load silently did nothing. Every write goes through the setters
+   * below, so the ref can never fall behind.
+   */
+  const promptsRef = useRef(prompts);
+  const activePromptIdRef = useRef(activePromptId);
   const activePromptIdChangeIsFromAddPrompt = useRef(false);
 
-  useEffect(() => {
-    promptsRef.current = prompts;
-  }, [prompts]);
+  const setPrompts = useCallback<React.Dispatch<React.SetStateAction<Prompt[]>>>(value => {
+    promptsRef.current = typeof value === 'function'
+      ? (value as (prev: Prompt[]) => Prompt[])(promptsRef.current)
+      : value;
+    setPromptsState(promptsRef.current);
+  }, []);
 
-  useEffect(() => {
-    activePromptIdRef.current = activePromptId;
-  }, [activePromptId]);
+  const setActivePromptId = useCallback<React.Dispatch<React.SetStateAction<string | null>>>(value => {
+    activePromptIdRef.current = typeof value === 'function'
+      ? (value as (prev: string | null) => string | null)(activePromptIdRef.current)
+      : value;
+    setActivePromptIdState(activePromptIdRef.current);
+  }, []);
 
   // Load prompts and activePromptId from API on mount and when appInitialized changes
   useEffect(() => {
     if (appInitialized && settings) {
       const fetchInitialData = async () => {
         setIsPromptsLoading(true);
+        setLoadError(null);
         try {
           const promptsResponse = await fetch('/api/prompts');
           if (!promptsResponse.ok) throw new Error('Failed to fetch prompts');
@@ -125,13 +152,14 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
           console.error("Error loading initial data:", error);
           setPrompts([]);
           setActivePromptId(null);
+          setLoadError('Could not load your prompts. Check that the server is running, then reload.');
         } finally {
           setIsPromptsLoading(false);
         }
       };
       fetchInitialData();
     }
-  }, [appInitialized, settings]);
+  }, [appInitialized, settings, setPrompts, setActivePromptId]);
 
   // Effect to set first prompt as active if activePromptId is null and prompts are loaded
   useEffect(() => {
@@ -140,7 +168,7 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     } else if (!isPromptsLoading && prompts.length === 0) {
         setActivePromptId(null);
     }
-  }, [prompts, activePromptId, isPromptsLoading]);
+  }, [prompts, activePromptId, isPromptsLoading, setActivePromptId]);
 
   // Read through a ref so the debouncers below can be created once and keep a
   // stable identity — re-creating them would drop their pending timers.
@@ -148,6 +176,13 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   useEffect(() => {
     appInitializedRef.current = appInitialized;
   }, [appInitialized]);
+
+  // Same reason: the debouncers must keep a stable identity, so they reach the
+  // toast through a ref rather than closing over it
+  const showToastRef = useRef(showToast);
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
   const saveActivePromptIdToApi = useMemo(() => debounce(async (currentActivePromptId: string | null) => {
     if (!appInitializedRef.current || activePromptIdChangeIsFromAddPrompt.current) return;
@@ -181,15 +216,18 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
       const { sections, ...restOfPrompt } = promptToUpdate;
       const sectionsForApi = sections.map(({ editingHeader, editingHeaderTempName, editingHeaderTempType, ...section }) => section);
 
-      await fetch(`/api/prompts/${promptToUpdate.id}`, {
+      const response = await fetch(`/api/prompts/${promptToUpdate.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...restOfPrompt, sections: sectionsForApi }),
         // Lets a save flushed during unload finish after the page is gone
         keepalive: true,
       });
+
+      if (!response.ok) throw new Error(`Server responded ${response.status}`);
     } catch (error) {
       console.error(`Failed to update prompt ${promptToUpdate.id}:`, error);
+      showToastRef.current(`Could not save "${promptToUpdate.name}". Your changes are still on screen but not stored.`);
     }
   }, 1000, (promptToUpdate: Prompt) => promptToUpdate.id), []);
 
@@ -280,10 +318,9 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     } finally {
       activePromptIdChangeIsFromAddPrompt.current = false;
     }
-  }, [settings.defaultPromptName, settings.defaultSectionType, setPrompts, setActivePromptId, promptsRef, activePromptIdRef, appInitialized /* updatePromptInApi removed as it's not directly used here */]);
+  }, [settings.defaultPromptName, settings.defaultSectionType, setPrompts, setActivePromptId]);
 
   const duplicatePrompt = useCallback(async (promptIdToDuplicate: string): Promise<Prompt | null> => {
-    console.warn("duplicatePrompt is a placeholder and not fully implemented.");
     const promptToDuplicate = promptsRef.current.find(p => p.id === promptIdToDuplicate);
     if (!promptToDuplicate) {
       console.error("Prompt to duplicate not found");
@@ -353,9 +390,15 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     } finally {
       activePromptIdChangeIsFromAddPrompt.current = false;
     }
-  }, [setPrompts, setActivePromptId, promptsRef, activePromptIdRef, appInitialized, settings.defaultPromptName]); // Added settings for potential default naming if needed
+  }, [setPrompts, setActivePromptId]);
 
   const deletePrompt = useCallback(async (promptId: string) => {
+    // Snapshot for the revert below: a delete the server rejects used to be
+    // swallowed, leaving the prompt gone from the UI but still in the database.
+    const deletedPrompt = promptsRef.current.find(p => p.id === promptId);
+    const deletedIndex = promptsRef.current.findIndex(p => p.id === promptId);
+    const previousActiveId = activePromptIdRef.current;
+
     setPrompts(prevPrompts => prevPrompts.filter(p => p.id !== promptId));
     if (activePromptIdRef.current === promptId) {
       // promptsRef still contains the prompt being deleted, so filter it out first —
@@ -364,26 +407,54 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
       setActivePromptId(remainingPrompts.length > 0 ? remainingPrompts[0].id : null);
       // No need to call saveActivePromptIdToApi here if useEffect for activePromptId handles it
     }
+
+    const revert = () => {
+      if (!deletedPrompt) return;
+      setPrompts(prevPrompts => {
+        if (prevPrompts.some(p => p.id === promptId)) return prevPrompts;
+        const restored = [...prevPrompts];
+        restored.splice(deletedIndex < 0 ? restored.length : deletedIndex, 0, deletedPrompt);
+        return restored;
+      });
+      setActivePromptId(previousActiveId);
+    };
+
     try {
-      await fetch(`/api/prompts/${promptId}`, { method: 'DELETE' });
+      const response = await fetch(`/api/prompts/${promptId}`, { method: 'DELETE' });
+      // A 404 means it is already gone server-side, which is the outcome we
+      // wanted — only a real failure should be undone.
+      if (!response.ok && response.status !== 404) {
+        throw new Error(`Server responded ${response.status}`);
+      }
     } catch (error) {
       console.error(`Failed to delete prompt ${promptId}:`, error);
-      // Potentially re-add prompt to UI or notify user
+      revert();
+      showToast(`Could not delete "${deletedPrompt?.name ?? 'prompt'}". It has been restored.`);
     }
-  }, [setPrompts, setActivePromptId, promptsRef, activePromptIdRef]);
+  }, [setPrompts, setActivePromptId, promptsRef, activePromptIdRef, showToast]);
+
+  /**
+   * The single write path for a prompt: replaces it in local state and
+   * persists the *result*.
+   *
+   * `setPrompts` keeps promptsRef in step synchronously, so two mutations
+   * dispatched from the same handler compose instead of the second silently
+   * overwriting the first.
+   */
+  const commitPrompt = useCallback((updatedPrompt: Prompt) => {
+    setPrompts(prev => prev.map(p => (p.id === updatedPrompt.id ? updatedPrompt : p)));
+    updatePromptInApi(updatedPrompt);
+  }, [setPrompts, updatePromptInApi]);
 
   const updatePromptName = useCallback((promptId: string, newName: string) => {
     const prompt = promptsRef.current.find(p => p.id === promptId);
     if (!prompt) return;
 
-    const updatedPrompt = { ...prompt, name: newName };
-    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
-    updatePromptInApi(updatedPrompt);
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    commitPrompt({ ...prompt, name: newName });
+  }, [commitPrompt]);
 
   /**
-   * Applies a transform to one prompt's sections, updating local state and
-   * persisting the *result*.
+   * Applies a transform to one prompt's sections.
    *
    * Every mutator used to re-read `promptsRef.current` after calling setPrompts
    * and hand that to updatePromptInApi. The ref is only refreshed in an effect,
@@ -404,10 +475,9 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     if (!newSections) return undefined;
 
     const updatedPrompt = { ...prompt, sections: newSections };
-    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
-    updatePromptInApi(updatedPrompt);
+    commitPrompt(updatedPrompt);
     return updatedPrompt;
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+  }, [commitPrompt]);
 
   const addSectionToPrompt = useCallback((promptId: string, type?: Settings['defaultSectionType']): string | undefined => {
     const sectionType = type || settings.defaultSectionType || 'instruction';
@@ -504,11 +574,11 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
   }, [applyToPromptSections]);
 
   const getCompiledPromptText = useCallback((promptId: string): string => {
-    const prompt = promptsRef.current.find(p => p.id === promptId);
-    if (!prompt) return "";
-    // Simple compilation for now, can be expanded
-    return prompt.sections.map(s => `# ${s.type}: ${s.name}\n${s.content}`).join('\n\n');
-  }, [promptsRef]);
+    const prompt = prompts.find(p => p.id === promptId);
+    // Same shared compiler the Copy button uses, so the two can no longer
+    // disagree about headers, variables or the system prompt
+    return compilePrompt(prompt, settings, prompt?.variables ?? {});
+  }, [prompts, settings]);
 
   const addSectionAtIndex = useCallback((promptId: string, section: Section, index: number) => {
     applyToPromptSections(promptId, sections => {
@@ -547,10 +617,8 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
     const prompt = promptsRef.current.find(p => p.id === promptId);
     if (!prompt) return;
 
-    const updatedPrompt = { ...prompt, variables: { ...prompt.variables, ...variables } };
-    setPrompts(prevPrompts => prevPrompts.map(p => (p.id === promptId ? updatedPrompt : p)));
-    updatePromptInApi(updatedPrompt);
-  }, [setPrompts, promptsRef, updatePromptInApi]);
+    commitPrompt({ ...prompt, variables: { ...prompt.variables, ...variables } });
+  }, [commitPrompt]);
 
   const getPromptVariables = useCallback((promptId: string): Record<string, string> => {
     const prompt = prompts.find(p => p.id === promptId);
@@ -605,6 +673,7 @@ export const PromptProvider = ({ children }: PromptProviderProps) => {
         getPromptVariableNames,
         getPromptVariableSpecs,
         isPromptsLoading,
+        promptsLoadError: loadError,
       }}
     >
       {children}

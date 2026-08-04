@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { PromptRow } from '@/lib/dbRows';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/lib/db';
 import { parsePromptMarkdown } from '@/utils/markdownParser';
@@ -167,7 +168,7 @@ export async function POST(request: Request) {
         FROM prompts
         WHERE id = ?
       `)
-      .get(promptId) as any;
+      .get(promptId) as PromptRow | undefined;
 
     if (!promptRaw) {
       return NextResponse.json({ error: 'Failed to retrieve prompt after upsert' }, { status: 500 });

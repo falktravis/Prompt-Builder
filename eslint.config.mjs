@@ -12,16 +12,26 @@ const compat = new FlatCompat({
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
+    // no-explicit-any, no-unused-vars and exhaustive-deps used to be turned off
+    // wholesale here — the three rules that would have caught several of the bugs
+    // fixed in the P0/P1 blocks. Anything genuinely intentional now needs a
+    // targeted eslint-disable-next-line with a reason, so it shows up in review.
     rules: {
-      // Disable the 'no-explicit-any' rule
-      "@typescript-eslint/no-explicit-any": "off",
-      // Disable the 'no-unused-vars' rule
-      "@typescript-eslint/no-unused-vars": "off",
-      // Disable the 'exhaustive-deps' rule
-      "react-hooks/exhaustive-deps": "off",
-      // Disable the 'no-unsafe-assignment' rule
       "@typescript-eslint/no-empty-object-types": "off",
+      // Underscore-prefixed names are the conventional "deliberately unused" marker
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          ignoreRestSiblings: true,
+        },
+      ],
     },
+  },
+  {
+    ignores: [".next/**", "node_modules/**", "data/**"],
   },
 ];
 

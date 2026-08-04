@@ -457,6 +457,40 @@ small {
   }
 }
 
+// Shared confirmation dialog (ConfirmModal) — used for every destructive action
+.confirm-modal {
+  max-width: 26rem;
+
+  .confirm-message {
+    width: 97%;
+    margin: 0.5rem auto 0;
+    color: colors.$light-gray;
+    font-size: typography.$font-size-sm;
+    line-height: 1.5;
+
+    strong {
+      color: colors.$text-color;
+    }
+  }
+
+  .form-actions {
+    margin-top: 1.5rem;
+
+    button.danger {
+      background-color: transparent;
+      border: 1px solid colors.$error-color;
+      border-radius: 0.25rem;
+      color: colors.$error-color;
+      font-size: 1rem;
+      cursor: pointer;
+
+      &:hover {
+        background-color: rgba(colors.$error-color, 0.15);
+      }
+    }
+  }
+}
+
 // Import Prompt from Markdown modal
 .import-prompt-modal {
   .modal-content {

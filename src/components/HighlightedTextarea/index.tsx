@@ -6,7 +6,7 @@
  * Uses contenteditable for direct text styling without overlay issues
  */
 
-import React, { useRef, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import { VARIABLE_TOKEN_REGEX, parseVariableToken } from '../../utils/variableUtils';
 import './HighlightedTextarea.scss';
 
@@ -17,34 +17,18 @@ interface HighlightedTextareaProps {
   className?: string;
   onDrop?: (e: React.DragEvent<HTMLTextAreaElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLTextAreaElement>) => void;
-  autosize?: boolean;
-  isOpen?: boolean;
 }
 
-const HighlightedTextarea = forwardRef<HTMLTextAreaElement, HighlightedTextareaProps>(({
+const HighlightedTextarea: React.FC<HighlightedTextareaProps> = ({
   value,
   onChange,
   placeholder = '',
   className = '',
   onDrop,
   onDragOver,
-  autosize = false,
-  isOpen = true,
-}, ref) => {
+}) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const isComposing = useRef(false);
-
-  // Create a fake textarea ref for compatibility
-  useImperativeHandle(ref, () => {
-    // Return a partial HTMLTextAreaElement interface
-    return {
-      focus: () => editorRef.current?.focus(),
-      blur: () => editorRef.current?.blur(),
-      value: value,
-      scrollHeight: editorRef.current?.scrollHeight || 0,
-      style: editorRef.current?.style || {},
-    } as HTMLTextAreaElement;
-  });
 
   // Get plain text from the contenteditable
   const getPlainText = useCallback((element: HTMLElement): string => {
@@ -217,11 +201,13 @@ const HighlightedTextarea = forwardRef<HTMLTextAreaElement, HighlightedTextareaP
     }
   }, [value, getPlainText, createHighlightedHTML, saveCursorPosition, restoreCursorPosition]);
 
-  // Initial render
+  // Initial render only: re-running this on every value change would fight the
+  // effect above, which already syncs external changes while preserving the caret.
   useEffect(() => {
     if (editorRef.current && !editorRef.current.innerHTML) {
       editorRef.current.innerHTML = createHighlightedHTML(value);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only by design
   }, []);
 
   return (
@@ -242,8 +228,6 @@ const HighlightedTextarea = forwardRef<HTMLTextAreaElement, HighlightedTextareaP
       />
     </div>
   );
-});
-
-HighlightedTextarea.displayName = 'HighlightedTextarea';
+};
 
 export default HighlightedTextarea;

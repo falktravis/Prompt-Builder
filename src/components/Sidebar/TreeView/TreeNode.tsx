@@ -3,12 +3,18 @@
 /**
  * TreeNode component
  * Renders an individual node (folder or component) in the tree view
+ *
+ * Everything except the node itself comes from TreeContext or from the small
+ * add-folder context below. It used to arrive as ~14 props threaded through
+ * Sidebar → TreeView → TreeNode and then recursively down every level.
  */
 
 import React, { useState } from "react";
 import { FolderType, TreeNode, ComponentType } from "@/types";
 import { getAllComponentsFromFolder } from "@/utils/treeUtils";
 import { getTypeColor } from "@/lib/frameworks";
+import { useTreeContext } from "@/contexts/TreeContext";
+import ConfirmModal from "@/components/Modal/ConfirmModal";
 import FolderIcon from '@mui/icons-material/Folder';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -16,7 +22,8 @@ import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
 import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import ComponentIcon from "./ComponentIcon"; // Assuming this path is correct
+import ComponentIcon from "./ComponentIcon";
+import { useTreeViewContext } from "./TreeViewContext";
 
 // Constants
 const INDENT = 20;
@@ -24,58 +31,47 @@ const INDENT = 20;
 interface TreeNodeProps {
   node: TreeNode;
   level: number;
-  selectedNode: TreeNode | null;
-  setSelectedNode: (node: TreeNode) => void;
-  isAddingFolder: string | null; // Changed from number | null
-  newFolderName: string;
-  setNewFolderName: (name: string) => void;
-  newFolderInputRef: React.RefObject<HTMLInputElement>;
-  handleKeyDown: (e: React.KeyboardEvent) => void;
-  submitNewFolder: () => void;
-  startAddFolder: (folderId: string) => void; // Changed from number
-  openAddComponentModal: (folderId: string) => void; // Changed from number
-  openEditComponentModal: (component: TreeNode) => void;
-  handleDeleteNode: (nodeId: string) => void; // Changed from number
-  handleToggleFolderExpand: (folderId: string) => void; // Added
-  handleMoveNodeUp: (nodeId: string) => void;
-  handleMoveNodeDown: (nodeId: string) => void;
 }
 
-const TreeNodeComponent: React.FC<TreeNodeProps> = ({
-  node,
-  level,
-  selectedNode,
-  setSelectedNode,
-  isAddingFolder,
-  newFolderName,
-  setNewFolderName,
-  newFolderInputRef,
-  handleKeyDown,
-  submitNewFolder,
-  startAddFolder,
-  openAddComponentModal,
-  openEditComponentModal,
-  handleDeleteNode,
-  handleToggleFolderExpand, // Added
-  handleMoveNodeUp,
-  handleMoveNodeDown,
-}) => {
+const TreeNodeComponent: React.FC<TreeNodeProps> = ({ node, level }) => {
+  const {
+    selectedNode,
+    setSelectedNode,
+    handleDeleteNode,
+    handleToggleFolderExpand,
+    handleMoveNodeUp,
+    handleMoveNodeDown,
+  } = useTreeContext();
+
+  const {
+    isAddingFolder,
+    newFolderName,
+    setNewFolderName,
+    newFolderInputRef,
+    handleKeyDown,
+    submitNewFolder,
+    startAddFolder,
+    openAddComponentModal,
+    openEditComponentModal,
+  } = useTreeViewContext();
+
   const isFolder = node.type === "folder";
   const isComponent = node.type === "component";
   const isExpanded = isFolder && (node as FolderType).expanded; // Changed
   const isSelected = selectedNode && selectedNode.id === node.id;
   const [isHovering, setIsHovering] = useState(false);
-  
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+
   // Toggle folder expansion
   const toggleExpand = () => {
     if (!isFolder) return;
     handleToggleFolderExpand(node.id); // Changed
   };
-  
+
   // Handle node selection
   const handleNodeClick = () => {
     setSelectedNode(node);
-    
+
     if (node.type === "folder") {
       toggleExpand();
     }
@@ -83,7 +79,7 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
       openEditComponentModal(node);
     }
   };
-  
+
   // Handle drag start
   const handleDragStart = (e: React.DragEvent) => {
     if (isComponent) {
@@ -147,21 +143,21 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
       document.body.removeChild(existingPreview);
     }
   };
-  
+
   // Handle drag over
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     if (!isFolder) return;
-    
+
     e.dataTransfer.dropEffect = "move";
     setIsHovering(true);
   };
-  
+
   // Handle drag leave
   const handleDragLeave = () => {
     setIsHovering(false);
   };
-  
+
   // Handle drop
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -173,33 +169,24 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
       try {
         const parsedData = JSON.parse(draggedData);
         draggedNodeId = parsedData.id || parsedData; // Handle if it's an object with id or just the id string
-      } catch (error) {
+      } catch {
         draggedNodeId = draggedData; // Fallback if not JSON
       }
 
-      if (!draggedNodeId || draggedNodeId === node.id) return; 
+      if (!draggedNodeId || draggedNodeId === node.id) return;
 
-      // Dispatch custom event with string IDs
-      if (window.dispatchEvent) {
-        const dropEvent = new CustomEvent("node-dropped", {
-          detail: { draggedNodeId: draggedNodeId, targetNodeId: node.id }, // node.id is already string
-        });
-        window.dispatchEvent(dropEvent);
-      }
+      // Dispatch custom event with string IDs; typed via src/types/events.ts
+      window.dispatchEvent(new CustomEvent("node-dropped", {
+        detail: { draggedNodeId, targetNodeId: node.id }, // node.id is already string
+      }));
     }
   };
-  
-  // Delete confirmation
-  const confirmDelete = (e: React.MouseEvent) => {
+
+  // Delete confirmation — the app's own dialog rather than window.confirm, which
+  // blocked the thread and ignored the app's styling
+  const requestDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    
-    const message = isFolder
-      ? `Are you sure you want to delete this folder and all its contents? This action cannot be undone.`
-      : `Are you sure you want to delete this component? This action cannot be undone.`;
-    
-    if (window.confirm(message)) {
-      handleDeleteNode(node.id);
-    }
+    setIsConfirmingDelete(true);
   };
 
   return (
@@ -228,7 +215,7 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
             </div>
           )}
           <span className="node-name">{node.name}</span>
-          
+
           {/* Move actions (up/down) */}
           <div className="node-move-actions">
             <button
@@ -252,7 +239,7 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
               <ArrowDownwardIcon sx={{fontSize: 16}} />
             </button>
           </div>
-          
+
           {/* Folder actions */}
           {isFolder && (
             <div className="node-actions">
@@ -278,20 +265,20 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
               </button>
               <button
                 className="action-btn delete-btn"
-                onClick={confirmDelete}
+                onClick={requestDelete}
                 title="Delete Folder"
               >
                 <DeleteIcon sx={{fontSize: 16}} />
               </button>
             </div>
           )}
-          
+
           {/* Component actions */}
           {!isFolder && (
             <div className="node-actions">
               <button
                 className="action-btn delete-btn"
-                onClick={confirmDelete}
+                onClick={requestDelete}
                 title="Delete Component"
               >
                 <DeleteIcon sx={{fontSize: 16}} />
@@ -300,6 +287,21 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={isConfirmingDelete}
+        title={isFolder ? "Delete folder" : "Delete component"}
+        message={
+          isFolder
+            ? <>Delete <strong>{node.name}</strong> and everything inside it? This cannot be undone.</>
+            : <>Delete <strong>{node.name}</strong>? This cannot be undone.</>
+        }
+        onConfirm={() => {
+          setIsConfirmingDelete(false);
+          handleDeleteNode(node.id);
+        }}
+        onCancel={() => setIsConfirmingDelete(false)}
+      />
 
       {/* New folder input */}
       {isAddingFolder === node.id && (
@@ -322,29 +324,10 @@ const TreeNodeComponent: React.FC<TreeNodeProps> = ({
 
       {/* Render children if expanded */}
       {isFolder && isExpanded && (node as FolderType).children.map((child) => (
-        <TreeNodeComponent
-          key={child.id}
-          node={child}
-          level={level + 1}
-          selectedNode={selectedNode}
-          setSelectedNode={setSelectedNode}
-          isAddingFolder={isAddingFolder}
-          newFolderName={newFolderName}
-          setNewFolderName={setNewFolderName}
-          newFolderInputRef={newFolderInputRef}
-          handleKeyDown={handleKeyDown}
-          submitNewFolder={submitNewFolder}
-          startAddFolder={startAddFolder}
-          openAddComponentModal={openAddComponentModal}
-          openEditComponentModal={openEditComponentModal}
-          handleDeleteNode={handleDeleteNode}
-          handleToggleFolderExpand={handleToggleFolderExpand}
-          handleMoveNodeUp={handleMoveNodeUp}
-          handleMoveNodeDown={handleMoveNodeDown}
-        />
+        <TreeNodeComponent key={child.id} node={child} level={level + 1} />
       ))}
     </div>
   );
 };
 
-export default TreeNodeComponent;
+export default React.memo(TreeNodeComponent);

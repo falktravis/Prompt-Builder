@@ -5,30 +5,28 @@
  * Contains the tree view of folders and components
  */
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { TreeNode, FolderType, ComponentType } from "@/types";
+import { findNodeById } from "@/utils/treeUtils";
 import { useTreeContext } from "@/contexts/TreeContext";
 import { useAppContext } from "@/contexts/AppContext";
+import { useToast } from "@/contexts/ToastContext";
 import TreeView from "./TreeView";
 import FileControls from "./FileControls";
 import "./SideBar.scss";
-import MoreVertIcon from '@mui/icons-material/MoreVert';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 
 const Sidebar: React.FC = () => {
-  const { 
-    treeData, 
-    selectedNode, 
+  const {
+    treeData,
     setSelectedNode,
     setComponentBeingEdited,
     setComponentModalOpen,
     handleAddFolder,
-    handleDeleteNode,
-    handleToggleFolderExpand,
-    handleMoveNodeUp,
-    handleMoveNodeDown,
+    isTreeLoading,
   } = useTreeContext();
   const { setImportPromptPayload } = useAppContext();
+  const { showToast } = useToast();
 
   const [isAddingFolder, setIsAddingFolder] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState("");
@@ -44,12 +42,12 @@ const Sidebar: React.FC = () => {
       setImportPromptPayload({ filename: file.name, content });
     } catch (err) {
       console.error("Failed to read markdown file:", err);
-      alert("Failed to read the selected file.");
+      showToast("Could not read the selected file.");
     } finally {
       if (mdInputRef.current) mdInputRef.current.value = "";
     }
   };
-  
+
   // Focus input when adding a new folder
   React.useEffect(() => {
     if (isAddingFolder !== null && newFolderInputRef.current) {
@@ -58,75 +56,55 @@ const Sidebar: React.FC = () => {
   }, [isAddingFolder]);
 
   // Start adding a new folder
-  const startAddFolder = (folderId: string) => {
+  const startAddFolder = useCallback((folderId: string) => {
     setIsAddingFolder(folderId);
     setNewFolderName("");
-  };
-  
+  }, []);
+
   // Submit a new folder
-  const submitNewFolder = () => {
-    if (!newFolderName.trim() || isAddingFolder === null) {
-      setIsAddingFolder(null);
-      return;
+  const submitNewFolder = useCallback(() => {
+    const trimmed = newFolderName.trim();
+    if (trimmed && isAddingFolder !== null) {
+      handleAddFolder(isAddingFolder, trimmed);
     }
-    
-    handleAddFolder(isAddingFolder, newFolderName.trim());
     setIsAddingFolder(null);
     setNewFolderName("");
-  };
-  
+  }, [newFolderName, isAddingFolder, handleAddFolder]);
+
   // Handle keyboard events when adding a folder
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       submitNewFolder();
     } else if (e.key === "Escape") {
       setIsAddingFolder(null);
     }
-  };
-  
-  // Open the component modal for adding a new component
-  const openAddComponentModal = (folderId: string) => {
-    setComponentBeingEdited(null);
-    const parentFolder = treeData.find(f => f.id === folderId) || (treeData[0]?.children.find(c => c.id === folderId && c.type === 'folder') as FolderType);
-    const nodeToSelect: FolderType | null = parentFolder ? parentFolder : (findNodeInTree(treeData, folderId) as FolderType | null) ;
+  }, [submitNewFolder]);
 
-    if (nodeToSelect && nodeToSelect.type === "folder") {
-      setSelectedNode(nodeToSelect);
+  // Open the component modal for adding a new component
+  const openAddComponentModal = useCallback((folderId: string) => {
+    setComponentBeingEdited(null);
+    const found = findNodeById(treeData, folderId);
+
+    if (found && found.type === "folder") {
+      setSelectedNode(found);
     } else {
-      setSelectedNode({ id: folderId, type: "folder", name: "Unknown Folder", children: [], expanded: false });
+      setSelectedNode({ id: folderId, type: "folder", name: "Unknown Folder", children: [], expanded: false } as FolderType);
     }
     setComponentModalOpen(true);
-  };
+  }, [treeData, setComponentBeingEdited, setSelectedNode, setComponentModalOpen]);
 
-  // Helper function to find a node in the tree (can be moved to utils if used elsewhere)
-  const findNodeInTree = (nodes: TreeNode[], id: string): TreeNode | null => {
-    for (const node of nodes) {
-        if (node.id === id) return node;
-        if (node.type === "folder" && node.children) {
-            const found = findNodeInTree(node.children, id);
-            if (found) return found;
-        }
-    }
-    return null;
-  };
-  
   // Open the component modal for editing an existing component
-  const openEditComponentModal = (component: TreeNode) => {
+  const openEditComponentModal = useCallback((component: TreeNode) => {
     if (component.type === "component") {
       setComponentBeingEdited(component as ComponentType);
       setComponentModalOpen(true);
     }
-  };
+  }, [setComponentBeingEdited, setComponentModalOpen]);
 
   return (
     <div id="side-bar">
       <header>
         <h2>Library</h2>
-        <button
-          className="library-options"
-        >
-          <MoreVertIcon fontSize="inherit"/>
-        </button>
       </header>
       <div className="import-controls">
         <input
@@ -146,24 +124,27 @@ const Sidebar: React.FC = () => {
         </button>
       </div>
       <div className="tree-container">
-        <TreeView
-          treeData={treeData}
-          selectedNode={selectedNode}
-          setSelectedNode={setSelectedNode}
-          isAddingFolder={isAddingFolder}
-          newFolderName={newFolderName}
-          setNewFolderName={setNewFolderName}
-          newFolderInputRef={newFolderInputRef as React.RefObject<HTMLInputElement>} // Corrected type assertion
-          handleKeyDown={handleKeyDown}
-          submitNewFolder={submitNewFolder}
-          startAddFolder={startAddFolder}
-          openAddComponentModal={openAddComponentModal}
-          openEditComponentModal={openEditComponentModal}
-          handleDeleteNode={handleDeleteNode}
-          handleToggleFolderExpand={handleToggleFolderExpand}
-          handleMoveNodeUp={handleMoveNodeUp}
-          handleMoveNodeDown={handleMoveNodeDown}
-        />
+        {isTreeLoading ? (
+          // Placeholder rows rather than an empty pane, so a slow load reads as
+          // loading rather than as an empty library
+          <div className="skeleton-list" role="status" aria-label="Loading component library">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="skeleton" style={{ width: `${90 - index * 8}%` }} />
+            ))}
+          </div>
+        ) : (
+          <TreeView
+            isAddingFolder={isAddingFolder}
+            newFolderName={newFolderName}
+            setNewFolderName={setNewFolderName}
+            newFolderInputRef={newFolderInputRef}
+            handleKeyDown={handleKeyDown}
+            submitNewFolder={submitNewFolder}
+            startAddFolder={startAddFolder}
+            openAddComponentModal={openAddComponentModal}
+            openEditComponentModal={openEditComponentModal}
+          />
+        )}
       </div>
       <FileControls />
     </div>
