@@ -19,7 +19,7 @@ Keep the original ID. IDs are never reused, and an item that is only partly addr
 
 ## Completed
 
-_Open items remaining: the B, C and D sections of [`BACKLOG.md`](BACKLOG.md)._
+_Open items remaining: the D section of [`BACKLOG.md`](BACKLOG.md)._
 
 ---
 
@@ -272,3 +272,136 @@ _Open items remaining: the B, C and D sections of [`BACKLOG.md`](BACKLOG.md)._
 
 **Notes on delivery.** Implemented as specified, with one deviation: `HighlightedTextarea` escaped `>` to `&gt;` *before* matching tokens, which hid the reserved sigil from the parser, so escaping was moved to run per segment inside the match loop instead of up front. Verified by 25 parser/substitution assertions (including the two pre-D7 regression cases), `npm run lint` clean, and `npx tsc --noEmit` clean across `src/`. `npm run build` still fails, but identically on the pre-change tree — that failure is **B2**, in dynamic API route files this item did not touch.
 
+### C1 — Re-enable disabled lint rules and fix violations — [P2] [Sonnet 5] [M]
+**Problem:** `eslint.config.mjs:15-24` disables `react-hooks/exhaustive-deps`, `@typescript-eslint/no-unused-vars`, and `no-explicit-any` — the safety nets that would have caught several bugs above. `as any` casts at `TreeContext.tsx:129,148,180` among others.
+**Action:** Re-enable the three rules; fix resulting violations (do C2's dead-code removal first — it eliminates many). Where a dep-array exclusion is genuinely intended, keep a targeted `eslint-disable-next-line` with a one-line reason.
+**Acceptance:** `npm run lint` passes with the rules on; no blanket rule-offs remain in the config.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C2 — Remove dead dependencies and dead code — [P2] [Sonnet 5] [M]
+**Problem:** Leftovers from the pre-SQLite hosted era. Dependencies unused anywhere: `@supabase/*`, `mysql2`, `bcryptjs`, `tunnel-ssh`, `posthog-*`, `dotenv`, `ts-node`. Dead code: `src/hooks/useDragDrop.ts` and `src/hooks/useAutosizeTextArea.ts` (never imported); `getNodePath` (useTreeData), `copyPromptToClipboard` and `createSectionFromComponent` (usePrompts); unused React imports at `MenuBar/index.tsx:5`; dead `formData` fields `autoSave/defaultPromptName/defaultSectionType/theme` in [SettingsModal.tsx:22-29](src/components/Modal/SettingsModal.tsx#L22-L29); misleading "placeholder and not fully implemented" warning in `duplicatePrompt` ([PromptContext.tsx:263](src/contexts/PromptContext.tsx#L263) — it is implemented); inert `useImperativeHandle` fake-textarea in `HighlightedTextarea` (`index.tsx:37-46`) and its dead `autosize` prop; no-op `library-options` button ([Sidebar/index.tsx:125-129](src/components/Sidebar/index.tsx#L125-L129)) — wire it to something or remove it.
+**Action:** Delete the deps (`npm uninstall …`), delete the dead files/functions/fields, re-verify each with a grep for imports before removal. Keep `dotenv` only if any script actually loads it.
+**Acceptance:** `npm run build` and the app's main flows work; `package.json` lists no unused runtime deps; grep finds no references to removed symbols.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C3 — Single source of truth for compiled prompt text — [P2] [Opus 4.8] [M]
+**Problem:** Two divergent implementations of "the prompt as text": `getCompiledPromptText` emits `# type: name` headers and applies neither variables nor the system prompt ([PromptContext.tsx:527-532](src/contexts/PromptContext.tsx#L527-L532)), while the real copy path in [ActionBar.tsx:40-54](src/components/PromptEditor/ActionBar.tsx#L40-L54) strips headers and applies variables.
+**Action:** Create `src/utils/compilePrompt.ts`: `compilePrompt(prompt, settings, variableValues, opts)` handling headers (per markdown-prompting setting), variable substitution (via B5-fixed util), and system-prompt prepending. Use it from both ActionBar and `getCompiledPromptText`; delete the duplicated logic. This is also where B7-1's "headings once" rule becomes testable, and the seam for D4 formatting.
+**Acceptance:** Copy output is byte-identical to before (modulo the A6 fix); both call sites use the shared function; unit tests cover header on/off, variables, system prompt.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C4 — Deduplicate the default system prompt — [P2] [Sonnet 5] [S]
+**Problem:** Three divergent copies: `AppContext.tsx:18`, `SettingsModal.tsx:42`, and `settings/route.ts:17` (truncated server-side, so DB defaults differ from client defaults).
+**Action:** Move the full text to one shared constant (e.g. `src/lib/defaults.ts`, importable by both client and server code) and import it in all three places.
+**Acceptance:** Grep shows a single definition; a fresh DB's default matches the client's.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C5 — Real loading, error, and failure states — [P2] [Sonnet 5] [M]
+**Problem:** `isPromptsLoading`/`isTreeLoading` exist but nothing renders them; `src/app/loading.tsx` is `<div>loading...</div>` and `error.tsx` is the default stub; failed optimistic deletes are swallowed ([PromptContext.tsx:342-347](src/contexts/PromptContext.tsx#L342-L347)) leaving UI and DB out of sync; most fetch failures are console-only.
+**Action:** Render lightweight skeleton/loading states in Sidebar and PromptEditor while loading; style `loading.tsx`/`error.tsx` properly; on failed mutations, revert the optimistic update and surface a toast/banner (a minimal toast utility is enough — no new dependency required).
+**Acceptance:** Throttled network shows loading states; killing the server mid-delete restores the prompt in the UI with a visible error message.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C6 — Consistent destructive-action confirmation — [P2] [Sonnet 5] [S]
+**Problem:** Deleting a component/folder asks via `window.confirm` ([TreeNode.tsx:188-198](src/components/Sidebar/TreeView/TreeNode.tsx#L188-L198)); deleting a prompt tab deletes instantly with no confirmation ([PromptTabs.tsx:48-52](src/components/PromptEditor/PromptTabs.tsx#L48-L52)); `window.alert` is used elsewhere. Blocking native dialogs clash with the app's modal system.
+**Action:** Add a small reusable `ConfirmModal` on `ModalBase`; use it for tree deletes and prompt-tab deletes; remove `window.confirm`/`alert` usages.
+**Acceptance:** Both delete flows show the same styled confirmation; no `window.confirm`/`window.alert` remain in `src/`.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C7 — Modal and landmark accessibility — [P2] [Sonnet 5] [M]
+**Problem:** `ModalBase` has no `role="dialog"`/`aria-modal`, no focus trap, no Escape handling, and closes on any document `mousedown` outside ([ModalBase.tsx:43-54](src/components/Modal/ModalBase.tsx#L43-L54)) — which fires mid-text-selection. `layout.tsx:21-23` wraps children in `<main>` and `page.tsx:49` renders another `<main>` (duplicate landmark).
+**Action:** Add dialog semantics, focus trap (focus first element on open, restore on close), Escape-to-close; close on `click` outside rather than `mousedown`. Remove one of the nested `<main>`s (keep the one in `page.tsx`; make layout's wrapper a `<div>`).
+**Acceptance:** Keyboard-only: open modal → focus lands inside, Tab cycles within, Escape closes, focus returns to trigger. Selecting text inside a modal and releasing outside does not close it. One `<main>` in the DOM.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C8 — Consume TreeContext directly in the tree (remove prop drilling) — [P2] [Sonnet 5] [M]
+**Problem:** `Sidebar → TreeView → TreeNode` threads ~14 props through each level and recursively ([TreeView.tsx:32-49](src/components/Sidebar/TreeView/TreeView.tsx#L32-L49), [TreeNode.tsx:319-339](src/components/Sidebar/TreeView/TreeNode.tsx#L319-L339)) although everything lives in `TreeContext`.
+**Action:** Have `TreeNode`/`TreeView` call `useTreeContext()` for handlers and shared state; keep only per-node data (`node`, `depth`) as props. Memoize `TreeNode` if re-render breadth becomes visible.
+**Acceptance:** Prop lists shrink to node-local data; all tree interactions (rename, delete, drag, expand) still work.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C9 — Server-side validation and deterministic ordering — [P2] [Sonnet 5] [S]
+**Problem:** `GET /api/prompts` has no `ORDER BY` ([prompts/route.ts:18](src/app/api/prompts/route.ts#L18)) — tab order is arbitrary SQLite order. `sections`/`variables`/`settings_json` are persisted without shape validation; one malformed node aborts the entire bulk tree save via the CHECK constraint (`init-db.mjs:42`) with no per-node validation before the loop.
+**Action:** Add `ORDER BY num, created_at` to the prompts list. Validate JSON shapes on write (zod schemas shared from `src/types/`); in the bulk components save, validate all nodes first and return a 400 naming the offending node before touching the DB.
+**Acceptance:** Tab order is stable across reloads; posting a malformed node returns 400 with a useful message and leaves the library untouched.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C10 — Versioned DB migrations — [P2] [Opus 4.8] [M]
+**Problem:** `scripts/init-db.mjs` is `CREATE TABLE IF NOT EXISTS` only; schema evolution (e.g. the retrofitted `variables` column that routes defensively `COALESCE`) is ad hoc. Any future column addition breaks existing self-hosted DBs.
+**Action:** Add a tiny migration runner keyed on `PRAGMA user_version`: numbered migration files (SQL or JS) applied in order inside a transaction at startup (from `src/lib/db.ts`) or via `db:init`. Migration 1 = current schema. Document adding a migration in CONTRIBUTING.md.
+**Acceptance:** Fresh DB and existing DB both end at the same `user_version` with identical schema (`sqlite3 .schema` diff empty); a sample migration adding a column applies exactly once.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C11 — Watcher resilience: periodic rescan — [P2] [Sonnet 5] [S]
+**Problem:** `scripts/n8n-prompt-watcher.ps1` sweeps existing files only at startup (`:158`); if the webhook is down when a file arrives, the file is never retried until the watcher restarts (rename-on-success at `:118` means unprocessed files keep their `Prompt - *.md` name).
+**Action:** In the main loop, every N minutes (e.g. 5) re-enumerate the watch dir for `Prompt - *.md` files older than the debounce window and enqueue any not already queued. The idempotent upsert on the server makes duplicate delivery safe.
+**Acceptance:** Stop n8n, drop a file, restart n8n: within the rescan interval the file is ingested and renamed `Uploaded - …` with no watcher restart.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C12 — Test infrastructure and first test suite — [P2] [Opus 4.8] [L]
+**Problem:** Zero tests, no runner, no `test` script (`package.json` has only `dev/build/start/lint/db:init`).
+**Action:** Add Vitest + React Testing Library (+ `@vitejs/plugin-react`, jsdom). First suites, in value order: the shared compile utility (C3); the unified markdown parser (B6) edge cases; `variableUtils` incl. B5 regression; PromptContext reorder persistence (A2 regression — assert the payload passed to fetch); one API route test against a temp SQLite file (better-sqlite3 in-memory or tmp path via env override in `src/lib/db.ts`). Add `"test": "vitest run"` and mention it in CONTRIBUTING.md.
+**Acceptance:** `npm test` runs green locally; A2/A6/B5 each have a test that fails on the pre-fix code.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+---
+
+### C13 — VariablesPane: stop silently discarding unsaved values — [P2] [Sonnet 5] [S]
+**Problem:** The pane mirrors `prompt.variables` into local `variableValues` ([VariablesPane/index.tsx:15-17](src/components/VariablesPane/index.tsx#L15-L17)) and persists only on explicit Save (`:61-66`); the sync effect (`:51`) resets local state when switching prompts, discarding unsaved edits without warning. Also `getPromptVariables` reads the stale `promptsRef` while `getPromptVariableNames` reads fresh `prompts` (`PromptContext.tsx:591-603`) — inconsistent sources.
+**Action:** Persist variable values on blur or a short debounce (drop the explicit Save, or keep it as a no-op affordance); make both getters read the same fresh source.
+**Acceptance:** Type a variable value, switch prompt tabs and back: the value survives without pressing Save.
+
+**Completed:** 2026-08-04 · `d86f82d`
+
+**Note.** Half of this item was already fixed: both `getPromptVariables` and `getPromptVariableNames` were reading the fresh `prompts` array by the time the work started, so only the discard-on-switch half remained.
+
+---
+
+## Notes on delivering the C block
+
+**Two latent defects surfaced while writing C12's tests and were fixed alongside them.** Both were the same root cause as A2 — `promptsRef` in `PromptContext` was refreshed from an effect, so it lagged one render behind the state it mirrored:
+
+1. A mutation dispatched on the same tick as the initial load silently did nothing, because the ref was still `[]` when `applyToPromptSections` looked for the prompt. Intermittent in practice, and the reason the A2 regression test failed only under parallel test load.
+2. Two mutations from one handler (say an edit and a reorder) both read the pre-mutation state, so the second overwrote the first — on screen *and* in the payload.
+
+`setPrompts` and `setActivePromptId` are now wrappers that write the ref synchronously before calling the underlying setter, so no read can see stale data. This is what A2's fix should have been; routing the mutators through `applyToPromptSections` narrowed the window rather than closing it.
+
+**Order of work.** C12 first as the backlog suggested, which paid for itself immediately (above). Then C2 → C1, since dead-code removal eliminated a good share of the lint violations. C1's `no-explicit-any` cleanup produced two small shared modules worth knowing about: `src/lib/dbRows.ts` (row shapes as SQLite actually returns them — JSON columns still strings, booleans still 0/1) and `src/types/events.ts` (typed `WindowEventMap` entry for the `node-dropped` custom event).
+
+**C3 deviation.** "Copy output is byte-identical to before" holds for the default settings, where headers stay off. With markdown prompting *on*, the compiler now emits one `# Type: Name` heading per section — which the shipped system prompt has always promised the model ("Each section begins with a level-1 markdown heading") and which B7-1 explicitly anticipated. Headings use the registry label, so they round-trip back through `parseHeading` on import.
+
+**C2 deviation.** `typed.js` was also unused and was removed, though the item did not list it; the acceptance criterion asked for no unused runtime dependencies. The `library-options` button was removed rather than wired to anything, since nothing in the current UI belongs behind it.
